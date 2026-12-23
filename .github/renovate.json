@@ -1,0 +1,44 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>Mavergreen/shipyard"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track LLVM for this repo's line; LLVM 23 arrives as a new repo, never as a bump here.",
+      "managerFilePatterns": [
+        "/^UPSTREAM_VERSION$/"
+      ],
+      "matchStrings": [
+        "^(?<currentValue>.+?)\\s*$"
+      ],
+      "depNameTemplate": "llvm-22",
+      "packageNameTemplate": "llvm/llvm-project",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^llvmorg-(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "clang22 and libcxx22 come from one clang-22 release; -mavericks.N must compare N.",
+      "managerFilePatterns": [
+        "/^components/(clang22|libcxx22)/version$/"
+      ],
+      "matchStrings": [
+        "^(?<currentValue>\\S+)\\s*$"
+      ],
+      "depNameTemplate": "Mavergreen/clang-22",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-mavericks\\.(?<build>\\d+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The 22 line stays on 22.x. Not an automerge exception.",
+      "matchDepNames": [
+        "llvm-22"
+      ],
+      "allowedVersions": "<23"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+Mavergreen/llvm-22
+
+This repository builds and republishes LLVM 22 (libraries, headers, CMake package, llvm-config and the
+LLVM tools) for Mac OS X 10.9. LLVM is Copyright the LLVM Project contributors and is distributed under
+the Apache License v2.0 with LLVM Exceptions (see LICENSE). The patches in patches/ are distributed under
+the same license.

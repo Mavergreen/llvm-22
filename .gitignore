@@ -1,0 +1,12 @@
+# Not committed: superpowers specs, plans and evidence
+.superpowers/
+# Build outputs. Builds run under $MAVERICKS_BUILD_ROOT, outside this (possibly NFS) checkout.
+/dist/
+*.pkg
+*.tar.gz
+*.tar.xz
+# Full package version (<upstream>-mavericks.N), written by release.yml
+/VERSION
+.DS_Store
+._*
+.idea/
