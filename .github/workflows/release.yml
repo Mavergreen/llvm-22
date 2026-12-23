@@ -1,0 +1,237 @@
+name: release
+
+# llvm22: LLVM 22 for Mac OS X 10.9 x86_64 (libLLVM.dylib on libcxx22's libc++.1.dylib), versioned
+# <upstream>-mavericks.N. A push to main publishes when release-decision.sh says the declared state or this
+# repo's own code moved since the last release. Archive-first: the standalone archive is built, the pkg derived.
+# DRAFT, not yet run: the build needs a clang22 whose Recaulk passes -all_load (spec, "Dylib build depends on a
+# Recaulk fix"), and the Linux-hosted cross leg is UNVERIFIED until it has run here once.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      local_release:
+        description: "Publish a packaging-only .N+1 even though this declared state is released"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: >-
+    release-${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      publish: ${{ steps.tag.outputs.publish }}
+      mode: ${{ steps.tag.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Install mavericks-shipyard
+        uses: Mavergreen/shipyard/.github/actions/install@v1
+      - id: tag
+        env:
+          LOCAL_RELEASE: ${{ inputs.local_release }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product llvm22 --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/decision"
+          cat "$RUNNER_TEMP/decision"
+          get() { sed -n "s/^$1=//p" "$RUNNER_TEMP/decision"; }
+          t="$(get version)"; pub="$(get publish)"; mode="$(get mode)"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # A green PR means merging it publishes: hold the PR to what main would decide.
+            pub=no
+            sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product llvm22 --repo "$GITHUB_REPOSITORY" --as-main > "$RUNNER_TEMP/as-main"
+            cat "$RUNNER_TEMP/as-main"
+            as_main_version="$(sed -n 's/^as_main_version=//p' "$RUNNER_TEMP/as-main")"
+            as_main_mode="$(sed -n 's/^as_main_mode=//p' "$RUNNER_TEMP/as-main")"
+            as_main_publish="$(sed -n 's/^as_main_publish=//p' "$RUNNER_TEMP/as-main")"
+            sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product llvm22 --version "$as_main_version" --sha "$GITHUB_SHA" \
+              --mode "$as_main_mode" --publishing no --if-merged-publishes "$as_main_publish"
+          else
+            sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product llvm22 --version "$t" --sha "$GITHUB_SHA" \
+              --mode "$mode" --publishing "$pub"
+          fi
+          { echo "tag=$t"; echo "publish=$pub"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"
+
+  # Linux-hosted cross build with the pinned Linux clang22, host tablegen first (build/build-darwin.sh).
+  build:
+    needs: version-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 355   # under GitHub's 360-minute cap; phase 0b measured 4,597 s wall at -j8 on 10.9
+    outputs:
+      ver: ${{ steps.ver.outputs.ver }}
+      publish: ${{ steps.ver.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Install mavericks-shipyard
+        uses: Mavergreen/shipyard/.github/actions/install@v1
+      - name: Build out of tree, at the one fixed build path
+        run: |
+          echo "MAVERICKS_BUILD_ROOT=$RUNNER_TEMP/mm-build" >> "$GITHUB_ENV"
+          echo "DIST=$RUNNER_TEMP/dist" >> "$GITHUB_ENV"
+      - name: Prerequisites (cpio for pkg payloads, gpg for the LLVM signature, ninja)
+        run: |
+          for t in cpio gpg ninja; do command -v "$t" >/dev/null || need="${need:-} $t"; done
+          [ -z "${need:-}" ] || { sudo apt-get update -qq && sudo apt-get install -y -qq cpio gnupg ninja-build; }
+      - name: Record the pre-build tree
+        run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh" --record
+      - name: Version
+        id: ver
+        env:
+          ver: ${{ needs.version-check.outputs.tag }}
+          pub: ${{ needs.version-check.outputs.publish }}
+        run: |
+          printf '%s\n' "$ver" > VERSION
+          { echo "ver=$ver"; echo "publish=$pub"; } >> "$GITHUB_OUTPUT"
+      - name: Build llvm22 (gated by build/check-images.sh)
+        run: |
+          set -eu
+          stage="$(sh build/build-darwin.sh | tail -1)"
+          echo "STAGE=$stage" >> "$GITHUB_ENV"
+          echo "LIBCXX=/tmp/mm-build/llvm22/libcxx22" >> "$GITHUB_ENV"
+      - name: Run the repo's tests
+        run: sh "$SHIPYARD_SCRIPTS/run-repo-tests.sh"
+      - name: Build the updater with clang22
+        env:
+          VER: ${{ steps.ver.outputs.ver }}
+        run: |
+          set -eu
+          app="$(sh "$SHIPYARD_SCRIPTS/build_updater.sh" --product llvm22 --display-name "LLVM 22 for Mavericks" \
+            --confirm-title "LLVM 22 for Mavericks updated" --confirm-body "The next build uses the new LLVM." \
+            --pubkey updater/ed25519_key.pub --version "$VER" --clang22-pin components/clang22 --arch x86_64 \
+            --generic-icon --out-dir "$RUNNER_TEMP/updater")"
+          echo "UPDATER=$app" >> "$GITHUB_ENV"
+      - name: Package archive-first (the archive, then the pkg derived from it)
+        env:
+          VER: ${{ steps.ver.outputs.ver }}
+        run: |
+          set -eu
+          sh build/package.sh "$STAGE" "$LIBCXX" "$UPDATER" "$VER" "$DIST" > "$RUNNER_TEMP/out"
+          echo "SA=$(sed -n 1p "$RUNNER_TEMP/out")" >> "$GITHUB_ENV"
+          echo "PKG=$(sed -n 2p "$RUNNER_TEMP/out")" >> "$GITHUB_ENV"
+      - name: The pkg's prefix, requires, floor and slices
+        run: sh build/check-package.sh "$PKG"
+      - name: Release notes
+        env:
+          VER: ${{ steps.ver.outputs.ver }}
+        run: |
+          sh "$SHIPYARD_SCRIPTS/release-notes.sh" --tag "$VER" --version "$VER" \
+            --product "LLVM 22" --min-os 10.9.5 --standalone "$SA" --out "$DIST/RELEASE_NOTES.md"
+      - name: Record the declared state in the notes
+        if: steps.ver.outputs.publish == 'yes'
+        run: |
+          digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
+          sh "$SHIPYARD_SCRIPTS/release-state-record.sh" --notes-file "$DIST/RELEASE_NOTES.md" --digest "$digest"
+      - name: Unsigned stand-in feeds (never published)
+        if: steps.ver.outputs.publish != 'yes'
+        env:
+          VER: ${{ steps.ver.outputs.ver }}
+        run: sh "$SHIPYARD_SCRIPTS/stand-in-feeds.sh" "$DIST" "$VER"
+      - name: EdDSA-sign the .pkg and write llvm22.xml
+        if: steps.ver.outputs.publish == 'yes'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ steps.ver.outputs.ver }}
+        run: |
+          set -eu
+          printenv SPARKLE_PRIVATE_KEY | grep -q . || { echo "::error::SPARKLE_PRIVATE_KEY secret not set"; exit 1; }
+          sh "$SHIPYARD_SCRIPTS/sign_and_appcast.sh" --product llvm22 --feed-dir "$DIST" \
+            --channel-title "LLVM 22 for Mavericks" --version "$VER" \
+            --pkg-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/$VER/$(basename "$PKG")" \
+            --notes-file "$DIST/RELEASE_NOTES.md" --pkg "$PKG" --min-os 10.9.5
+      - name: Artifact conformance
+        env:
+          VER: ${{ steps.ver.outputs.ver }}
+        run: sh "$SHIPYARD_SCRIPTS/artifact-facts.sh" "$DIST" "$VER" | sh "$SHIPYARD_SCRIPTS/check-artifact-conformance.sh"
+      - name: The build must not have written into the source tree
+        run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: llvm22
+          path: ${{ env.DIST }}/*
+
+  # The pkg on a real Mac OS X 10.9 guest beside the published libcxx22: the image gate's repros
+  # (ENOENT across the dylib boundary), the relocated copy, and a find_package consumer that runs.
+  on-mavericks:
+    needs: [build]
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Install mavericks-shipyard
+        uses: Mavergreen/shipyard/.github/actions/install@v1
+      - uses: actions/download-artifact@v8
+        with: { name: llvm22, path: dist }
+      - name: Fetch the pinned libcxx22 and clang22 for the guest, and shipyard's scripts
+        run: |
+          set -eu
+          pin() { tr -d '[:space:]' < "components/$1/version"; }
+          sh "$SHIPYARD_SCRIPTS/install-products.sh" --fetch-to deps "libcxx22@$(pin libcxx22)" "clang22@$(pin clang22)"
+          cp -R "$SHIPYARD_SCRIPTS" .shipyard-scripts
+      - uses: Mavergreen/mavericks-vm@v1
+        with:
+          image-key: ${{ secrets.MAVERICKS_VM_KEY }}
+          copyback: false
+          debug-on-error: true
+          run: |
+            set -eu
+            sw_vers
+            sudo -n true || { echo "the guest's user cannot sudo without a password, and installer needs root"; exit 1; }
+            sh deps/install.sh
+            set -- dist/llvm22-*.pkg; [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "expected one llvm22 .pkg, found: $*"; exit 1; }
+            sudo /usr/sbin/installer -pkg "$1" -target /
+            export SHIPYARD_SCRIPTS="$PWD/.shipyard-scripts" CLANG22=/usr/local/mavergreen/clang22
+            sh build/check-images.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22 --repros --relocate
+            sh tests/find-package-test.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22
+
+  scan:
+    needs: [build]
+    if: always() && (needs.build.outputs.publish == 'yes')
+    permissions:
+      actions: read
+      contents: read
+    uses: Mavergreen/shipyard/.github/workflows/scan-for-key.yml@v1
+    with:
+      artifact: llvm22
+    secrets:
+      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+
+  publish:
+    needs: [version-check, build, scan, on-mavericks]
+    if: needs.build.outputs.publish == 'yes'
+    permissions:
+      contents: write
+    uses: Mavergreen/shipyard/.github/workflows/publish-release.yml@v1
+    with:
+      version: ${{ needs.build.outputs.ver }}
+      artifact: llvm22
+      product: llvm22
+      release-mode: ${{ needs.version-check.outputs.mode }}
+
+  required:
+    name: required (release)
+    if: always()
+    needs: [version-check, build, on-mavericks, scan, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Mavergreen/shipyard/.github/actions/required-gate@v1
+        with:
+          needs: ${{ toJSON(needs) }}
