@@ -1,5 +1,5 @@
 # LLVM_DISTRIBUTION_COMPONENTS, one per line (build/configure-darwin.sh joins them). The tools are the
-# 84 LLVM tools clang22 22.1.8-mavericks.49 ships in bin/ (its lipo and strip links are clang-22's own),
+# 84 LLVM tools clang22 22.1.8-mavericks.50 ships in bin/ (its lipo and strip links are clang-22's own),
 # plus llvm-tblgen, which clang and lld build against; llvm-link and llvm-config are among the 84.
 # Then the library, header and CMake-package components. Trim here, never with rm: a missing
 # exported tool breaks find_package(LLVM) (spec, "What llvm22 ships").

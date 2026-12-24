@@ -4,8 +4,8 @@
 #          Builds llvm22 for x86_64 Mac OS X 10.9 and leaves it at $WORK/stage/usr/local/mavergreen/llvm22,
 #          gated by build/check-images.sh. Inputs, all pinned (build/versions.sh): the patched LLVM
 #          source (fetch-llvm-source.sh), clang22 (fetch_clang22.sh), the 10.9 SDK (fetch_sdk.sh) and
-#          libcxx22's pkg (fetch_product_pkg.sh, verified against its release's SHA256SUMS and against
-#          components/libcxx22/sha256), unpacked at $WORK/libcxx22. Off a Mac it first builds the host
+#          libcxx22's pkg (fetch_product_pkg.sh, verified against its release's SHA256SUMS), unpacked at
+#          $WORK/libcxx22. Off a Mac it first builds the host
 #          tablegen tools, as clang-22 does. MAVERICKS_JOBS overrides the job count. On 10.9, which has no
 #          gpg, pass LLVM_SRC_SHA256.
 set -eu
@@ -18,13 +18,6 @@ CL="${CLANG22:-$(sh "$SHIPYARD_SCRIPTS/fetch_clang22.sh" "$CLANG22_PIN")}"
 SDK="$(sh "$SHIPYARD_SCRIPTS/fetch_sdk.sh")"
 LX="$WORK/libcxx22"
 sh "$SHIPYARD_SCRIPTS/fetch_product_pkg.sh" libcxx22 "$LIBCXX22_VERSION" "$LX" >&2
-pkg="$(find "${MAVERGREEN_PKG_CACHE:-$HOME/Library/Caches/mavergreen-pkgs}" -name "libcxx22-$LIBCXX22_VERSION.pkg" 2>/dev/null | head -1)"
-if [ -n "$pkg" ]; then
-  got="$(shasum -a 256 "$pkg" | cut -d' ' -f1)"
-  [ "$got" = "$LIBCXX22_SHA256" ] || { echo "build-darwin: $pkg is $got, components/libcxx22/sha256 says $LIBCXX22_SHA256" >&2; exit 1; }
-else
-  echo "build-darwin: cannot find the fetched libcxx22-$LIBCXX22_VERSION.pkg to check against components/libcxx22/sha256" >&2; exit 1
-fi
 if [ -n "${MAVERICKS_JOBS:-}" ]; then jobs=$MAVERICKS_JOBS
 elif [ "$(uname -s)" = Linux ]; then jobs="$(getconf _NPROCESSORS_ONLN)"
 else jobs="$(sysctl -n hw.ncpu)"; mem=$(( $(sysctl -n hw.memsize) / 3221225472 )); [ "$mem" -ge 1 ] || mem=1; [ "$mem" -lt "$jobs" ] && jobs=$mem

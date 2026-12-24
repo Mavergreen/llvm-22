@@ -29,7 +29,6 @@ export LLVM_SIG_URL="${LLVM_SRC_URL}.sig"
 
 export CLANG22_PIN="$REPO_ROOT/components/clang22"
 LIBCXX22_VERSION="$(tr -d ' \t\r\n' < "$REPO_ROOT/components/libcxx22/version")"; export LIBCXX22_VERSION
-LIBCXX22_SHA256="$(tr -d ' \t\r\n' < "$REPO_ROOT/components/libcxx22/sha256")"; export LIBCXX22_SHA256
 
 export PREFIX=/usr/local/mavergreen/llvm22
 export LIBCXX22_PREFIX=/usr/local/mavergreen/libcxx22

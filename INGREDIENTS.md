@@ -8,7 +8,7 @@ change to it reaches a release. The own upstream is LLVM; an own-upstream bump c
 |---|---|---|---|
 | LLVM source (own upstream) | `UPSTREAM_VERSION` | ✅ customManager → `github-tags` on `llvm/llvm-project`, capped `<23` | `-mavericks.1`; clang-22's own `llvm-22` bump waits for this release (lockstep) |
 | clang22 (the compiler; carries Recaulk through its `clang.cfg`) | `components/clang22/version` | ✅ `github-releases` on `Mavergreen/clang-22`, `-mavericks.N` versioning | declared state → `-mavericks.(N+1)` |
-| libcxx22 (`libc++.1.dylib`, linked by every image and required by the pkg) | `components/libcxx22/version`, `components/libcxx22/sha256` (its pkg, from the release's `SHA256SUMS`) | ✅ same manager as clang22; the bump rewrites `sha256` | declared state → `-mavericks.(N+1)`; the pkg's floor is this version |
+| libcxx22 (`libc++.1.dylib`, linked by every image and required by the pkg) | `components/libcxx22/version` (its pkg verified by `fetch_product_pkg.sh` against that release's `SHA256SUMS`) | ✅ same manager as clang22 | declared state → `-mavericks.(N+1)`; the pkg's floor is this version |
 | LLVM release-signing keys | `keys/llvm-release.asc` | ❌ **untrackable**: LLVM's release-key bundle (https://releases.llvm.org/release-keys.asc) has no version or datasource to compare; refreshed by hand, as clang-22's | not watched; a stale bundle fails `gpg --verify` loudly, never silently |
 | MacOSX10.9 SDK, Sparkle | `Mavergreen/shipyard@v1` | ✅ github-actions manager | content moves with `@v1` |
 
