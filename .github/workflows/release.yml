@@ -33,6 +33,7 @@ jobs:
       tag: ${{ steps.tag.outputs.tag }}
       publish: ${{ steps.tag.outputs.publish }}
       mode: ${{ steps.tag.outputs.mode }}
+      as_main_publish: ${{ steps.tag.outputs.as_main_publish }}
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
@@ -62,7 +63,7 @@ jobs:
             sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product llvm22 --version "$t" --sha "$GITHUB_SHA" \
               --mode "$mode" --publishing "$pub"
           fi
-          { echo "tag=$t"; echo "publish=$pub"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"
+          { echo "tag=$t"; echo "publish=$pub"; echo "mode=$mode"; echo "as_main_publish=${as_main_publish:-no}"; } >> "$GITHUB_OUTPUT"
 
   # Linux-hosted cross build with the pinned Linux clang22, host tablegen first (build/build-darwin.sh).
   build:
@@ -72,6 +73,7 @@ jobs:
     outputs:
       ver: ${{ steps.ver.outputs.ver }}
       publish: ${{ steps.ver.outputs.publish }}
+      as_main_publish: ${{ needs.version-check.outputs.as_main_publish }}
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
@@ -202,9 +204,10 @@ jobs:
             sh build/check-images.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22 --repros --relocate
             sh tests/find-package-test.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22
 
+  # A green PR means merging publishes, so the PR runs the scan whenever its merge would publish.
   scan:
     needs: [build]
-    if: always() && (needs.build.outputs.publish == 'yes')
+    if: always() && needs.build.result == 'success' && (needs.build.outputs.publish == 'yes' || needs.build.outputs.as_main_publish == 'yes')
     permissions:
       actions: read
       contents: read
