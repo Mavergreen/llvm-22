@@ -200,6 +200,10 @@ jobs:
             sh deps/install.sh
             set -- dist/llvm22-*.pkg; [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "expected one llvm22 .pkg, found: $*"; exit 1; }
             sudo /usr/sbin/installer -pkg "$1" -target /
+            # clang22 owns the LLVM tool names in the link farm, so llvm22 exports none of its bin/.
+            for l in /usr/local/mavergreen/bin/*; do
+              if [ -L "$l" ]; then case "$(readlink "$l")" in *llvm22/*) echo "llvm22 linked $l into the farm"; exit 1 ;; esac; fi
+            done
             export SHIPYARD_SCRIPTS="$PWD/.shipyard-scripts" CLANG22=/usr/local/mavergreen/clang22
             sh build/check-images.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22 --repros --relocate
             sh tests/find-package-test.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22
