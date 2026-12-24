@@ -43,3 +43,4 @@ same upstream version, so its `llvm-22` manager's bump waits for llvm22's.
 ## Conformance deviations
 
 - standalone-install-name:*/libcxx22/lib/libc++abi.1.dylib: libcxx22 keeps libc++abi's absolute install name so a process loads one libc++abi (revisit: with clang-22's own deviation of the same name)
+- libcxx-boundary:usr/local/mavergreen/llvm22/lib/libRemarks.dylib: a one-function C shim (_LLVMRemarkVersion) whose whole symbol table is external, so it holds no libc++; it loads libcxx22's libc++.1.dylib only because every image names it on the link line; exit: when shipyard's libcxx-boundary can prove that an image without local symbols holds no libc++
