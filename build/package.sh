@@ -25,7 +25,7 @@ req="libcxx22>=$LIBCXX22_VERSION"
 ROOT="$w/root"
 sh "$SHIPYARD_SCRIPTS/stage_pkg_from_archive.sh" --repo "$REPO_ROOT" --requires "$req" \
   "$A" "$REPO_ROOT/packaging/llvm22.standalone-bundled" "$ROOT" >&2
-sh "$SHIPYARD_SCRIPTS/stage_product.sh" --stage "$ROOT" --product llvm22 --name "LLVM 22 for Mavericks" \
+sh "$SHIPYARD_SCRIPTS/stage_product.sh" --stage "$ROOT" --product llvm22 --name "LLVM 22 for Mavericks" --exclude bin/ \
   --version "$V" --line 22 --requires "$req" --scripts-out "$w/scripts" --updater-app "$APP" >&2
 sh "$SHIPYARD_SCRIPTS/build_component_pkg.sh" --root "$ROOT" --identifier dev.mavergreen.llvm.llvm22 \
   --version "$V" --install-location / --scripts "$w/scripts" --out "$w/llvm22-component.pkg" >&2
