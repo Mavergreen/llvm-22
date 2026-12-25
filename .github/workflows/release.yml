@@ -182,11 +182,16 @@ jobs:
         uses: Mavergreen/shipyard/.github/actions/install@v1
       - uses: actions/download-artifact@v8
         with: { name: llvm22, path: dist }
-      - name: Fetch the pinned libcxx22 and clang22 for the guest, and shipyard's scripts
+      # The find_package consumer runs under the family's own cmake (shipyard's components/cmake/version),
+      # shipyard and ninja, as their pkgs, requires first.
+      - name: Fetch the pinned libcxx22, clang22, cmake, shipyard and ninja for the guest, and shipyard's scripts
         run: |
           set -eu
           pin() { tr -d '[:space:]' < "components/$1/version"; }
-          sh "$SHIPYARD_SCRIPTS/install-products.sh" --fetch-to deps "libcxx22@$(pin libcxx22)" "clang22@$(pin clang22)"
+          cm="$(tr -d '[:space:]' < "$SHIPYARD_SCRIPTS/../components/cmake/version")"
+          sv="${SHIPYARD_VERSION:?install@v1 named no shipyard release}"
+          sh "$SHIPYARD_SCRIPTS/install-products.sh" --fetch-to deps --pin "cmake@$cm" \
+            "libcxx22@$(pin libcxx22)" "clang22@$(pin clang22)" "shipyard@v$sv" "ninja@$(pin ninja)"
           cp -R "$SHIPYARD_SCRIPTS" .shipyard-scripts
       - uses: Mavergreen/mavericks-vm@v1
         with:
@@ -206,6 +211,7 @@ jobs:
             done
             export SHIPYARD_SCRIPTS="$PWD/.shipyard-scripts" CLANG22=/usr/local/mavergreen/clang22
             sh build/check-images.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22 --repros --relocate
+            export PATH="/usr/local/mavergreen/bin:$PATH"  # shipyard-cmake and ninja: a step is not a login shell
             sh tests/find-package-test.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22
 
   # A green PR means merging publishes, so the PR runs the scan whenever its merge would publish.

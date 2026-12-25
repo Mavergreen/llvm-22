@@ -21,6 +21,10 @@ layout depends on the IR alone, so Linux- and Mac-hosted builds agree; ours), an
 `0012-llvm-objcopy-macho-reexport-dylib.patch` (llvm-install-name-tool edits a dylib that re-exports
 another, as libcxx22's `libc++.1.dylib` does; ours).
 
+Test-only, not shipped and so not in the declared state (a bump releases nothing): the 10.9 acceptance
+job's find_package consumer runs under the family's cmake and shipyard (shipyard's own pins) and ninja
+(`components/ninja/version`, ✅ `github-releases` on `Mavergreen/ninja`, `-mavericks.N` versioning).
+
 Not ingredients: `build/`, `tests/` and `packaging/` are this repo's own recipe.
 
 ## Declared state
