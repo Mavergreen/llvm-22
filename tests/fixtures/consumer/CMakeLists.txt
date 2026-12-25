@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
 project(llvm22_consumer CXX)
 set(CMAKE_CXX_STANDARD 17)
-find_package(LLVM 22 REQUIRED CONFIG)
+# LLVM's version file matches major.minor (find_package(LLVM 22) is refused by 22.1.x), so ask for
+# the line's major.minor, which the test passes from UPSTREAM_VERSION.
+find_package(LLVM ${LLVM_WANT} REQUIRED CONFIG)
 message(STATUS "LLVM_PACKAGE_VERSION=${LLVM_PACKAGE_VERSION}")
 foreach(t llvm-tblgen llvm-link LLVM)
   if(NOT TARGET ${t})

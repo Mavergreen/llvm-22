@@ -69,10 +69,17 @@ for t in llvm-tblgen llvm-link llvm-ar; do
   "$CL/bin/clang++" -O2 "$OUT/t.cpp" $link $rp -o "$OUT/bin/$t"
 done
 rm "$OUT/t.cpp"
+# Upstream's rule (llvm/cmake/modules/LLVMConfigVersion.cmake.in): major.minor must match, and the
+# patch must not be below the one requested, so find_package(LLVM 22) is refused by 22.1.x.
+mm="${UPSTREAM_VERSION%.*}"; pa="${UPSTREAM_VERSION##*.}"
 cat > "$OUT/lib/cmake/llvm/LLVMConfigVersion.cmake" <<M
 set(PACKAGE_VERSION "$UPSTREAM_VERSION")
-if(PACKAGE_FIND_VERSION_MAJOR EQUAL ${UPSTREAM_VERSION%%.*})
-  set(PACKAGE_VERSION_COMPATIBLE TRUE)
+if("$mm" VERSION_EQUAL "\${PACKAGE_FIND_VERSION_MAJOR}.\${PACKAGE_FIND_VERSION_MINOR}"
+   AND NOT "$pa" VERSION_LESS "\${PACKAGE_FIND_VERSION_PATCH}")
+  set(PACKAGE_VERSION_COMPATIBLE 1)
+  if("$pa" VERSION_EQUAL "\${PACKAGE_FIND_VERSION_PATCH}")
+    set(PACKAGE_VERSION_EXACT 1)
+  endif()
 endif()
 M
 cat > "$OUT/lib/cmake/llvm/LLVMConfig.cmake" <<M

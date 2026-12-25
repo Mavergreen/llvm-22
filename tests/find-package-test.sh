@@ -3,7 +3,7 @@
 #   usage: tests/find-package-test.sh [PREFIX LIBCXX_DIR]
 #          With no arguments: a stand-in prefix (tests/fixtures/stub-llvm/mk-stub.sh) and the pinned
 #          libcxx22 (fetch_product_pkg.sh), proving the test itself; with them, the real package.
-#          A consumer configures with find_package(LLVM 22 CONFIG) against PREFIX (the install-distribution
+#          A consumer configures with find_package(LLVM <major.minor> CONFIG) against PREFIX (the install-distribution
 #          trim), builds, links libLLVM.dylib and runs, printing "f". Then, from a copy with one installed
 #          tool removed, find_package must FAIL: the test can see a trim that drops an exported file
 #          (spec, "What llvm22 ships": LLVMExports.cmake refuses a missing tool).
@@ -26,7 +26,7 @@ link="--ld-path=$CL/bin/ld64.lld $T/libcxx22/lib/libc++.1.dylib"
 cfg() { shipyard-cmake -G Ninja -S "$H/fixtures/consumer" -B "$1" -DCMAKE_BUILD_TYPE=Release \
   "-DCMAKE_CXX_COMPILER=$CL/bin/clang++" "-DCMAKE_OSX_SYSROOT=$SDK" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.9 \
   -DCMAKE_OSX_ARCHITECTURES=x86_64 "-DCMAKE_EXE_LINKER_FLAGS=$link" \
-  "-DCMAKE_BUILD_RPATH=$T/llvm22/lib;$T/libcxx22/lib" "-DLLVM_DIR=$2/lib/cmake/llvm"; }
+  "-DCMAKE_BUILD_RPATH=$T/llvm22/lib;$T/libcxx22/lib" "-DLLVM_DIR=$2/lib/cmake/llvm" "-DLLVM_WANT=${UPSTREAM_VERSION%.*}"; }
 cfg "$T/b" "$T/llvm22" >"$T/cfg.log" 2>&1 || { cat "$T/cfg.log"; fail "configure against the trim failed"; }
 grep -q "LLVM_PACKAGE_VERSION=$UPSTREAM_VERSION" "$T/cfg.log" || fail "LLVM_PACKAGE_VERSION is not $UPSTREAM_VERSION"
 ninja -C "$T/b" >"$T/build.log" 2>&1 || { tail -30 "$T/build.log"; fail "the consumer did not build"; }
