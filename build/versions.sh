@@ -35,3 +35,7 @@ export LIBCXX22_PREFIX=/usr/local/mavergreen/libcxx22
 # Every image's rpaths, in this order (spec, "Rulings after the dylib measurement"): LLVM's own lib/,
 # the standalone archive's deps/ (first, so a stale sibling libcxx22 cannot win), then the pkg layout.
 export LLVM22_RPATHS='@loader_path/../lib;@loader_path/../deps/libcxx22/lib;@loader_path/../../libcxx22/lib'
+# The Linux-host tree's RUNPATH (coordinator ruling (a), 2026-12-25): its own lib/, then libcxx22's Linux
+# libraries beside llvm22 (/usr/local/mavergreen/libcxx22), from <prefix>/x86_64-unknown-linux-gnu/{bin,lib}.
+export LLVM22_LINUX_TRIPLE=x86_64-unknown-linux-gnu
+export LLVM22_LINUX_RUNPATH='$ORIGIN/../lib:$ORIGIN/../../../libcxx22/lib/x86_64-unknown-linux-gnu'
