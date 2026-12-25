@@ -66,8 +66,8 @@ refused noabi 'does not NEED libc++abi.so.1'
 refused gnu 'NEEDS libstdc++.so.6'
 refused glibc 'needs GLIBC_2.35, above the floor 2.34'
 refused zlib 'NEEDS libz.so.1, not on the allowlist'
-refused guard 'defines _ZGVZNSt3__116generic_categoryEvE6helper'
-refused locale 'defines _ZNSt3__16locale7classicEv, one of libc++'"'"'s own exports'
+refused guard "elf-libcxx.sh says 'guard'"
+refused locale "elf-libcxx.sh says 'guard'"
 refused exegesis 'bin/llvm-exegesis is in the Linux tree'
 refused i386 'is not x86_64'
 echo "PASS: check-images-linux (the recipe passes; ten mutants refused)"

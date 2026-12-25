@@ -9,10 +9,7 @@
 #            - it does not NEED libc++.so.1 and libc++abi.so.1 (libcxx22's; LLVM throws, and lld needs the
 #              personality routine's library directly), or it NEEDS libstdc++.so.6 or any library off
 #              the allowlist (libcxx22's two, libLLVM, glibc's and libgcc_s), so no build-host library slips in;
-#            - it defines _ZGVZNSt3__116generic_categoryEvE6helper, or any of libc++'s own exports (shipyard's
-#              libcxx-own-exports.txt less libcxx-own-exports-inline.txt, the Mach-O names less their leading
-#              underscore): a private libc++ got in. The guard alone misses a copy that never pulled in
-#              generic_category (remill measured one on 10.9 defining only locale::classic's guard, 2026-12-25).
+#            - it carries its own copy of libc++, as shipyard's elf-libcxx.sh reads it (anything but no-guard);
 #            - it needs a GLIBC_ symbol version above LLVM22_LINUX_GLIBC_MAX (libcxx22's floor).
 #          It also fails when the tree carries bin/llvm-exegesis, which configure-linux.sh leaves out (its rseq
 #          use needs GLIBC_2.35, above the floor; INGREDIENTS.md "Linux host archive").
@@ -24,20 +21,13 @@ REPO_ROOT="$HERE"; . "$HERE/build/versions.sh" >/dev/null
 [ $# -eq 1 ] || { echo 'usage: check-images-linux.sh TREE' >&2; exit 2; }
 P="$(cd "$1" && pwd)"
 CL="${CLANG22:-$(sh "$SHIPYARD_SCRIPTS/fetch_clang22.sh" "$CLANG22_PIN")}"
-N="$CL/bin/llvm-nm"
 # platform: clang22's Linux archive has llvm-readobj but no llvm-readelf link (measured, 22.1.8-mavericks.51);
 #           readobj's GNU style prints what readelf does
 re() { "$CL/bin/llvm-readobj" --elf-output-style=GNU "$@"; }
-GUARD=_ZGVZNSt3__116generic_categoryEvE6helper
 bad=0; n=0
-OWN="$SHIPYARD_SCRIPTS/libcxx-own-exports.txt"; INL="$SHIPYARD_SCRIPTS/libcxx-own-exports-inline.txt"
-for l in "$OWN" "$INL"; do [ -s "$l" ] || { echo "check-images-linux: $l is missing or empty" >&2; exit 1; }; done
 say() { echo "check-images-linux: $*"; bad=$((bad+1)); }
-imgs="$(mktemp "${TMPDIR:-/tmp}/llvm22-test.XXXXXX")"; vers="$imgs.v"; own="$imgs.own"; trap 'rm -f "$imgs" "$vers" "$own"' EXIT
+imgs="$(mktemp "${TMPDIR:-/tmp}/llvm22-test.XXXXXX")"; vers="$imgs.v"; trap 'rm -f "$imgs" "$vers"' EXIT
 : >"$vers"
-grep -v '^#' "$INL" | sed 's/^_//' | sort -u >"$own.inl"
-grep -v '^#' "$OWN" | sed 's/^_//' | sort -u | comm -23 - "$own.inl" >"$own"; rm -f "$own.inl"
-[ -s "$own" ] || { echo "check-images-linux: no libc++ own exports read from $OWN" >&2; exit 1; }
 find "$P" -type f -exec file {} + | grep -E ': *ELF .*(executable|shared object)' | cut -d: -f1 | sort >"$imgs"
 while IFS= read -r f; do
   n=$((n+1)); r="${f#"$P"/}"
@@ -57,13 +47,10 @@ while IFS= read -r f; do
       *) say "$r NEEDS $l, not on the allowlist" ;;
     esac
   done
-  defs="$({ "$N" --defined-only "$f" 2>/dev/null; "$N" -D --defined-only "$f" 2>/dev/null; } | awk 'NF>=3 {print $3}' | sort -u)"
-  if printf '%s\n' "$defs" | grep -qxF "$GUARD"; then
-    say "$r defines $GUARD (a private libc++)"
-  fi
-  for s in $(printf '%s\n' "$defs" | comm -12 - "$own" | head -3); do
-    say "$r defines $s, one of libc++'s own exports (a private libc++)"
-  done
+  cx="$(NM="$CL/bin/llvm-nm" READOBJ="$CL/bin/llvm-readobj" sh "$SHIPYARD_SCRIPTS/elf-libcxx.sh" "$f")" \
+    || { echo "check-images-linux: elf-libcxx.sh could not read $r" >&2; exit 1; }
+  st="$(printf '%s\n' "$cx" | awk '$2 == "image" { print $4 }')"
+  [ "$st" = no-guard ] || say "$r may carry its own libc++: elf-libcxx.sh says '${st:-not C++}'"
   for v in $(re --version-info "$f" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -u); do
     echo "$v" >>"$vers"
     top="$(printf '%s\n%s\n' "$v" "$LLVM22_LINUX_GLIBC_MAX" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)"
