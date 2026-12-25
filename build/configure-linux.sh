@@ -10,6 +10,7 @@
 #          libgcc's, under --no-default-config (its cfgs are the Darwin ones). CMAKE_INSTALL_RPATH is set,
 #          so upstream's llvm_setup_rpath adds nothing and every image carries exactly LLVM22_LINUX_RUNPATH;
 #          the build tree's own images find libcxx22 through CMAKE_BUILD_RPATH.
+#          It fails after the configure unless LLVM's -fPIC probes passed (check-pic-probes.sh).
 set -eu
 [ $# -eq 4 ] || { echo 'usage: configure-linux.sh SOURCE BUILD CLANG22 LIBCXX22' >&2; exit 2; }
 SRC="$1"; BLD="$2"; CL="$3"; LX="$4"
@@ -27,7 +28,7 @@ base="--no-default-config -mcx16$maps"
 cxx="$base -nostdinc++ -isystem $LX/include/$T/c++/v1 -isystem $LX/include/c++/v1"
 link="-fuse-ld=lld --ld-path=$CL/bin/ld.lld -rtlib=libgcc --unwindlib=libgcc -nostdlib++ $LXL/libc++.so.1 $LXL/libc++abi.so.1 -pthread"
 rpath="$(printf '%s' "$LLVM22_LINUX_RUNPATH" | tr ':' ';')"
-exec shipyard-cmake -G Ninja -S "$SRC/llvm" -B "$BLD" \
+shipyard-cmake -G Ninja -S "$SRC/llvm" -B "$BLD" \
   -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$PREFIX/$T" \
   "-DCMAKE_C_COMPILER=$CL/bin/clang" "-DCMAKE_CXX_COMPILER=$CL/bin/clang++" \
   "-DCMAKE_C_COMPILER_TARGET=$T" "-DCMAKE_CXX_COMPILER_TARGET=$T" "-DCMAKE_ASM_COMPILER_TARGET=$T" \
@@ -45,3 +46,5 @@ exec shipyard-cmake -G Ninja -S "$SRC/llvm" -B "$BLD" \
   -DLLVM_ENABLE_TERMINFO=OFF -DLLVM_ENABLE_LIBEDIT=OFF -DLLVM_ENABLE_LIBPFM=OFF \
   -DLLVM_ENABLE_CURL=OFF -DLLVM_ENABLE_HTTPLIB=OFF -DLLVM_ENABLE_Z3_SOLVER=OFF \
   '-DCMAKE_IGNORE_PREFIX_PATH=/opt/pkg;/opt/homebrew;/usr/local;/opt/local;/sw'
+# spec: tests/check-pic-probes-test.sh -- a failed -fPIC probe does not stop the configure, so check it here
+sh "$HERE/check-pic-probes.sh" "$BLD"
