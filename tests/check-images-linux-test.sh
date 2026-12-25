@@ -4,7 +4,7 @@
 #          check-images-linux.sh passes a shared object linked as the Linux recipe links (RUNPATH exactly
 #          LLVM22_LINUX_RUNPATH, NEEDED libc++.so.1 and libc++abi.so.1), and refuses one each with: another
 #          RUNPATH, a DT_RPATH, no libc++abi NEEDED, libstdc++.so.6 NEEDED, the generic_category guard
-#          defined, and an i386 build (clang22 on 10.9 has X86 targets only). Stand-in libraries carry the
+#          defined, a GLIBC_2.35 symbol (above LLVM22_LINUX_GLIBC_MAX), and an i386 build (clang22 on 10.9 has X86 targets only). Stand-in libraries carry the
 #          sonames, so no Linux sysroot is needed.
 set -eu
 H="$(cd "$(dirname "$0")" && pwd)"; R="$(cd "$H/.." && pwd)"
@@ -21,6 +21,11 @@ for a in x86_64 i386; do
     cc "$a" "-Wl,-soname,$s" "$T/s.c" -o "$T/stub/$a/$s"
   done
 done
+# a libc.so.6 stand-in whose memfd_secret is versioned GLIBC_2.35, above the floor
+printf 'int memfd_secret(unsigned f) { return (int)f; }\n' > "$T/libc.c"
+printf 'GLIBC_2.35 { global: memfd_secret; local: *; };\n' > "$T/libc.map"
+cc x86_64 -Wl,-soname,libc.so.6 "-Wl,--version-script=$T/libc.map" "$T/libc.c" -o "$T/stub/x86_64/libc.so.6"
+printf 'int memfd_secret(unsigned);\nint f(void) { return memfd_secret(0); }\n' > "$T/new.c"
 printf 'int f(void) { return 1; }\n' > "$T/f.c"
 printf 'int f(void) { return 1; }\nint g __asm__("_ZGVZNSt3__116generic_categoryEvE6helper") = 0;\n' > "$T/g.c"
 rp="-Wl,-rpath,$LLVM22_LINUX_RUNPATH"
@@ -33,6 +38,7 @@ img runpath x86_64 f.c -Wl,-rpath,'$ORIGIN/../lib' "$x/libc++.so.1" "$x/libc++ab
 img rpath x86_64 f.c -Wl,--disable-new-dtags "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1"
 img noabi x86_64 f.c "$rp" "$x/libc++.so.1"
 img gnu x86_64 f.c "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1" "$x/libstdc++.so.6"
+img glibc x86_64 new.c "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1" "$x/libc.so.6"
 img guard x86_64 g.c "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1"
 a="$T/stub/i386"
 img i386 i386 f.c "$rp" "$a/libc++.so.1" "$a/libc++abi.so.1"
@@ -45,6 +51,7 @@ refused runpath 'RUNPATH \[$ORIGIN/../lib\] is not'
 refused rpath 'has a DT_RPATH'
 refused noabi 'does not NEED libc++abi.so.1'
 refused gnu 'NEEDS libstdc++.so.6'
+refused glibc 'needs GLIBC_2.35, above the floor 2.34'
 refused guard 'defines _ZGVZNSt3__116generic_categoryEvE6helper'
 refused i386 'is not x86_64'
-echo "PASS: check-images-linux (the recipe passes; six mutants refused)"
+echo "PASS: check-images-linux (the recipe passes; seven mutants refused)"
