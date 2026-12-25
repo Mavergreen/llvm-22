@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: host-agnostic -- reads ELF with clang22's llvm-readelf and llvm-nm; runs nothing
+# platform: host-agnostic -- reads ELF with clang22's llvm-readobj and llvm-nm; runs nothing
 #   usage: build/check-images-linux.sh TREE
 #          The Linux-host image gate, over every ELF executable and shared object under TREE (the
 #          x86_64-unknown-linux-gnu subtree; static archives are not images). Each finding is one line
@@ -22,7 +22,10 @@ REPO_ROOT="$HERE"; . "$HERE/build/versions.sh" >/dev/null
 [ $# -eq 1 ] || { echo 'usage: check-images-linux.sh TREE' >&2; exit 2; }
 P="$(cd "$1" && pwd)"
 CL="${CLANG22:-$(sh "$SHIPYARD_SCRIPTS/fetch_clang22.sh" "$CLANG22_PIN")}"
-RE="$CL/bin/llvm-readelf"; N="$CL/bin/llvm-nm"
+N="$CL/bin/llvm-nm"
+# platform: clang22's Linux archive has llvm-readobj but no llvm-readelf link (measured, 22.1.8-mavericks.51);
+#           readobj's GNU style prints what readelf does
+re() { "$CL/bin/llvm-readobj" --elf-output-style=GNU "$@"; }
 GUARD=_ZGVZNSt3__116generic_categoryEvE6helper
 bad=0; n=0
 OWN="$SHIPYARD_SCRIPTS/libcxx-own-exports.txt"; INL="$SHIPYARD_SCRIPTS/libcxx-own-exports-inline.txt"
@@ -36,10 +39,10 @@ grep -v '^#' "$OWN" | sed 's/^_//' | sort -u | comm -23 - "$own.inl" >"$own"; rm
 find "$P" -type f -exec file {} + | grep -E ': *ELF .*(executable|shared object)' | cut -d: -f1 | sort >"$imgs"
 while IFS= read -r f; do
   n=$((n+1)); r="${f#"$P"/}"
-  h="$("$RE" -h "$f")"
+  h="$(re --file-header "$f")"
   printf '%s\n' "$h" | grep -q 'Class: *ELF64' || say "$r is not ELFCLASS64"
   printf '%s\n' "$h" | grep -q 'Machine: *Advanced Micro Devices X86-64' || say "$r is not x86_64"
-  d="$("$RE" -d "$f")"
+  d="$(re --dynamic-table "$f")"
   rp="$(printf '%s\n' "$d" | sed -n 's/.*(RUNPATH) *Library runpath: \[\(.*\)\]$/\1/p')"
   [ "$rp" = "$LLVM22_LINUX_RUNPATH" ] || say "$r RUNPATH [$rp] is not [$LLVM22_LINUX_RUNPATH]"
   printf '%s\n' "$d" | grep -q '(RPATH)' && say "$r has a DT_RPATH"
@@ -59,7 +62,7 @@ while IFS= read -r f; do
   for s in $(printf '%s\n' "$defs" | comm -12 - "$own" | head -3); do
     say "$r defines $s, one of libc++'s own exports (a private libc++)"
   done
-  for v in $("$RE" -V "$f" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -u); do
+  for v in $(re --version-info "$f" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -u); do
     echo "$v" >>"$vers"
     top="$(printf '%s\n%s\n' "$v" "$LLVM22_LINUX_GLIBC_MAX" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)"
     [ "$top" = "$LLVM22_LINUX_GLIBC_MAX" ] || say "$r needs GLIBC_$v, above the floor $LLVM22_LINUX_GLIBC_MAX"
