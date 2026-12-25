@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: Linux x86_64 only -- the on-host command, run by on-host-smoke.sh in shipyard's ubuntu-base guest
+# platform: host-agnostic -- runs no macOS tool; meant for Linux x86_64: the on-host command, run by on-host-smoke.sh in shipyard's ubuntu-base guest
 #   usage: build/on-host-linux.sh TREE VERSION
 #          TREE is the installed x86_64-unknown-linux-gnu tree, beside libcxx22 as install-products lays them.
 #          llvm-config reports VERSION, shared mode and the backends remill needs (X86, AArch64, ARM, Sparc);

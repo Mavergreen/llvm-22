@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: Linux x86_64 only -- docker on a runner, podman where docker is absent (rootless on a dev box)
+# platform: host-agnostic -- runs no macOS tool; meant for Linux x86_64: docker on a runner, podman where docker is absent (rootless on a dev box)
 #   usage: build/build-linux-container.sh WORK_DIR
 #          Runs build/build-linux.sh inside build/linux/Dockerfile's ubuntu 22.04 baseline, with this
 #          checkout read-only at /src, the installed shipyard prefix (SHIPYARD_SCRIPTS's) at its own path,
