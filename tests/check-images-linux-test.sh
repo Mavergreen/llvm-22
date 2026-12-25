@@ -4,7 +4,8 @@
 #          check-images-linux.sh passes a shared object linked as the Linux recipe links (RUNPATH exactly
 #          LLVM22_LINUX_RUNPATH, NEEDED libc++.so.1 and libc++abi.so.1, GLIBC_2.2.5 and GLIBC_2.34 symbols), and refuses one each with: another
 #          RUNPATH, a DT_RPATH, no libc++abi NEEDED, libstdc++.so.6 NEEDED, the generic_category guard
-#          defined, a GLIBC_2.35 symbol (above LLVM22_LINUX_GLIBC_MAX), a host library
+#          defined, std::locale::classic() defined with no guard (one of libc++'s own exports, as shipyard's
+#          libcxx-own-exports.txt lists them), a GLIBC_2.35 symbol (above LLVM22_LINUX_GLIBC_MAX), a host library
 #          off the allowlist (libz.so.1), and an i386 build (clang22 on 10.9 has X86 targets only). Stand-in libraries carry the
 #          sonames, so no Linux sysroot is needed.
 set -eu
@@ -34,6 +35,7 @@ cc x86_64 -Wl,-soname,libc.so.6 "-Wl,--version-script=$T/libc2.map" "$T/libc2.c"
 printf 'int old_sym(void);\nint floor_sym(void);\nint f(void) { return old_sym() + floor_sym(); }\n' > "$T/old.c"
 printf 'int f(void) { return 1; }\n' > "$T/f.c"
 printf 'int f(void) { return 1; }\nint g __asm__("_ZGVZNSt3__116generic_categoryEvE6helper") = 0;\n' > "$T/g.c"
+printf 'int f(void) { return 1; }\nint c(void) __asm__("_ZNSt3__16locale7classicEv");\nint c(void) { return 0; }\n' > "$T/l.c"
 rp="-Wl,-rpath,$LLVM22_LINUX_RUNPATH"
 # img NAME ARCH SRC FLAGS... : NAME/lib/libf.so linked against the stand-ins
 img() { n="$1"; a="$2"; src="$3"; shift 3; mkdir -p "$T/$n/lib"; s="$T/stub/$a"
@@ -46,6 +48,7 @@ img noabi x86_64 f.c "$rp" "$x/libc++.so.1"
 img gnu x86_64 f.c "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1" "$x/libstdc++.so.6"
 img glibc x86_64 new.c "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1" "$x/libc.so.6"
 img zlib x86_64 f.c "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1" "$x/libz.so.1"
+img locale x86_64 l.c "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1"
 img guard x86_64 g.c "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1"
 a="$T/stub/i386"
 img i386 i386 f.c "$rp" "$a/libc++.so.1" "$a/libc++abi.so.1"
@@ -61,5 +64,6 @@ refused gnu 'NEEDS libstdc++.so.6'
 refused glibc 'needs GLIBC_2.35, above the floor 2.34'
 refused zlib 'NEEDS libz.so.1, not on the allowlist'
 refused guard 'defines _ZGVZNSt3__116generic_categoryEvE6helper'
+refused locale 'defines _ZNSt3__16locale7classicEv, one of libc++'"'"'s own exports'
 refused i386 'is not x86_64'
-echo "PASS: check-images-linux (the recipe passes; eight mutants refused)"
+echo "PASS: check-images-linux (the recipe passes; nine mutants refused)"
