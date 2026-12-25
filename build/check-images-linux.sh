@@ -14,6 +14,8 @@
 #              underscore): a private libc++ got in. The guard alone misses a copy that never pulled in
 #              generic_category (remill measured one on 10.9 defining only locale::classic's guard, 2026-12-25).
 #            - it needs a GLIBC_ symbol version above LLVM22_LINUX_GLIBC_MAX (libcxx22's floor).
+#          It also fails when the tree carries bin/llvm-exegesis, which configure-linux.sh leaves out (its rseq
+#          use needs GLIBC_2.35, above the floor; INGREDIENTS.md "Linux host archive").
 #          It prints the highest GLIBC_ version any image needs: the tree's measured glibc floor.
 #          Tools: CLANG22 (a clang22 prefix) or fetch_clang22.sh components/clang22.
 set -eu
@@ -68,6 +70,8 @@ while IFS= read -r f; do
     [ "$top" = "$LLVM22_LINUX_GLIBC_MAX" ] || say "$r needs GLIBC_$v, above the floor $LLVM22_LINUX_GLIBC_MAX"
   done
 done <"$imgs"
+# spec: INGREDIENTS.md "Linux host archive" -- llvm-exegesis is left out of the Linux tree (coordinator ruling, 2026-12-25)
+[ ! -e "$P/bin/llvm-exegesis" ] || say "bin/llvm-exegesis is in the Linux tree: configure-linux.sh leaves it out (it needs GLIBC_2.35)"
 [ "$n" -gt 0 ] || { echo "check-images-linux: no ELF image under $P" >&2; exit 1; }
 floor="$(sort -u -t. -k1,1n -k2,2n -k3,3n "$vers" | tail -1)"
 [ "$bad" -eq 0 ] || { echo "check-images-linux: $bad finding(s) over $n image(s)" >&2; exit 1; }

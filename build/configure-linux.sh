@@ -21,7 +21,9 @@ T="$LLVM22_LINUX_TRIPLE"; LXL="$LX/lib/$T"
 for f in "$LXL/libc++.so.1" "$LXL/libc++abi.so.1" "$LX/include/c++/v1/vector" "$LX/include/$T/c++/v1/__config_site"; do
   [ -f "$f" ] || { echo "configure-linux: libcxx22 has no ${f#"$LX"/}" >&2; exit 1; }
 done
-components="$(grep -v '^#' "$REPO_ROOT/packaging/distribution-components.txt" | grep . | paste -sd ';' -)"
+# spec: INGREDIENTS.md "Linux host archive" -- llvm-exegesis is left out: built against glibc 2.35's headers it
+#       needs __rseq_size and __rseq_offset (GLIBC_2.35), above the floor (coordinator ruling, 2026-12-25)
+components="$(grep -v '^#' "$REPO_ROOT/packaging/distribution-components.txt" | grep . | grep -vx llvm-exegesis | paste -sd ';' -)"
 maps=
 for d in "$SRC=/llvm22-src" "$BLD=/llvm22-build"; do maps="$maps -ffile-prefix-map=$d"; done
 base="--no-default-config -mcx16$maps"

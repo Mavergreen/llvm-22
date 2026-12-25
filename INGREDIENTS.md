@@ -47,6 +47,11 @@ Linux archive at `/usr/local/mavergreen/libcxx22`, so a Linux runner keeps the d
 - A consumer links both `.so` files by full path under `-nostdlib++` (any C++ object built with exceptions
   references `__gxx_personality_v0`, in libc++abi; lld does not take it through libLLVM.so's NEEDED), adds
   `-mcx16`, and carries a RUNPATH to libcxx22's Linux directory as well as to this `lib/`.
+- `bin/llvm-exegesis` is left out of the Linux tree only (coordinator ruling, 2026-12-25): built against
+  ubuntu 22.04's glibc 2.35 headers, upstream's `BenchmarkRunner.cpp` (`GLIBC_INITS_RSEQ`) needs
+  `__rseq_size` and `__rseq_offset` at GLIBC_2.35, above the floor. `configure-linux.sh` drops it from the
+  distribution and `check-images-linux.sh` fails a tree that carries it. Exit: when the family glibc floor
+  (shipyard QUEUE 375) reaches 2.35, or upstream guards `GLIBC_INITS_RSEQ` at run time.
 - The darwin payload is the pkg's file for file (`build/check-host-archive.sh`); the subtree holds no Mach-O,
   and nothing outside it is ELF.
 

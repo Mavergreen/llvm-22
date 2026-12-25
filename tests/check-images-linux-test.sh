@@ -6,7 +6,8 @@
 #          RUNPATH, a DT_RPATH, no libc++abi NEEDED, libstdc++.so.6 NEEDED, the generic_category guard
 #          defined, std::locale::classic() defined with no guard (one of libc++'s own exports, as shipyard's
 #          libcxx-own-exports.txt lists them), a GLIBC_2.35 symbol (above LLVM22_LINUX_GLIBC_MAX), a host library
-#          off the allowlist (libz.so.1), and an i386 build (clang22 on 10.9 has X86 targets only). Stand-in libraries carry the
+#          off the allowlist (libz.so.1), a tree that carries bin/llvm-exegesis (left out: its rseq use needs
+#          GLIBC_2.35), and an i386 build (clang22 on 10.9 has X86 targets only). Stand-in libraries carry the
 #          sonames, so no Linux sysroot is needed.
 set -eu
 H="$(cd "$(dirname "$0")" && pwd)"; R="$(cd "$H/.." && pwd)"
@@ -50,6 +51,8 @@ img glibc x86_64 new.c "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1" "$x/libc.so.6"
 img zlib x86_64 f.c "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1" "$x/libz.so.1"
 img locale x86_64 l.c "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1"
 img guard x86_64 g.c "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1"
+img exegesis x86_64 f.c "$rp" "$x/libc++.so.1" "$x/libc++abi.so.1"
+mkdir -p "$T/exegesis/bin"; cp "$T/exegesis/lib/libf.so" "$T/exegesis/bin/llvm-exegesis"
 a="$T/stub/i386"
 img i386 i386 f.c "$rp" "$a/libc++.so.1" "$a/libc++abi.so.1"
 out="$(sh "$R/build/check-images-linux.sh" "$T/good" 2>&1)" || fail "the recipe-linked image is refused: $out"
@@ -65,5 +68,6 @@ refused glibc 'needs GLIBC_2.35, above the floor 2.34'
 refused zlib 'NEEDS libz.so.1, not on the allowlist'
 refused guard 'defines _ZGVZNSt3__116generic_categoryEvE6helper'
 refused locale 'defines _ZNSt3__16locale7classicEv, one of libc++'"'"'s own exports'
+refused exegesis 'bin/llvm-exegesis is in the Linux tree'
 refused i386 'is not x86_64'
-echo "PASS: check-images-linux (the recipe passes; nine mutants refused)"
+echo "PASS: check-images-linux (the recipe passes; ten mutants refused)"
