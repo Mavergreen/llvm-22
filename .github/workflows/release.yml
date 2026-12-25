@@ -188,7 +188,7 @@ jobs:
   collect:
     needs: [version-check, build, build-linux]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90   # conformance over pkg, standalone and Linux archives; about 22 min at nice 19 on pet, 2026-12-25
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
@@ -216,7 +216,12 @@ jobs:
       - name: Artifact conformance
         env:
           VER: ${{ needs.build.outputs.ver }}
-        run: sh "$SHIPYARD_SCRIPTS/artifact-facts.sh" "$DIST" "$VER" | sh "$SHIPYARD_SCRIPTS/check-artifact-conformance.sh"
+        # platform: a Linux runner has no Mach-O tools; shipyard takes nm and otool from beside this llvm-lipo
+        run: |
+          set -eu
+          LIPO="$(sh "$SHIPYARD_SCRIPTS/fetch_clang22.sh" components/clang22)/bin/llvm-lipo"; export LIPO
+          [ -x "$LIPO" ] || { echo "::error::no llvm-lipo at $LIPO"; exit 1; }
+          sh "$SHIPYARD_SCRIPTS/artifact-facts.sh" "$DIST" "$VER" | sh "$SHIPYARD_SCRIPTS/check-artifact-conformance.sh"
       - uses: actions/upload-artifact@v7
         with:
           name: llvm22
