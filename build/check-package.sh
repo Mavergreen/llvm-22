@@ -3,7 +3,8 @@
 #   usage: build/check-package.sh PKG
 #          The llvm22 pkg installs at usr/local/mavergreen/llvm22, requires libcxx22 at
 #          components/libcxx22/version or newer, floors at 10.9.5, carries no arm64 slice and no bundled
-#          deps/libcxx22, and its mavergreen.plist names llvm22 and keeps bin/ out of the link farm.
+#          deps/libcxx22, no ELF and no x86_64-unknown-linux-gnu/ (the host archive's alone), and its
+#          mavergreen.plist names llvm22 and keeps bin/ out of the link farm.
 set -eu
 H="$(cd "$(dirname "$0")/.." && pwd)"; REPO_ROOT="$H"; . "$H/build/versions.sh" >/dev/null
 [ $# -eq 1 ] || { echo 'usage: build/check-package.sh PKG' >&2; exit 2; }
@@ -14,6 +15,7 @@ printf '%s\n' "$facts" | grep -q '10\.9\.5' || fail "no 10.9.5 floor: $facts"
 list="$(sh "$R" list "$P" dev.mavergreen.llvm.llvm22)" || fail "pkg_read.sh list"
 printf '%s\n' "$list" | grep -q '^\./usr/local/mavergreen/llvm22/bin/llvm-config' || fail "no usr/local/mavergreen/llvm22/bin/llvm-config"
 printf '%s\n' "$list" | grep -q 'usr/local/mavergreen/llvm22/deps' && fail "the pkg carries deps/: libcxx22 is a require, not bundled"
+printf '%s\n' "$list" | grep -q "usr/local/mavergreen/llvm22/$LLVM22_LINUX_TRIPLE" && fail "the pkg carries $LLVM22_LINUX_TRIPLE/: the Linux-host tree is the host archive's only"
 pl="$(sh "$R" plist "$P" product requires:0 exports-exclude:0)" || fail "pkg_read.sh plist"
 printf '%s\n' "$pl" | grep -qx 'llvm22' || fail "the manifest's product is not llvm22: $pl"
 printf '%s\n' "$pl" | grep -qxF "libcxx22>=$LIBCXX22_VERSION" || fail "the manifest does not require libcxx22>=$LIBCXX22_VERSION: $pl"
@@ -27,4 +29,6 @@ n=0; while IFS= read -r f; do
   if "$CL/bin/llvm-lipo" -info "$f" 2>/dev/null | sed -n 's/.*: //p' | grep -qw arm64; then echo "FAIL: package: ${f#"$x"/} carries arm64" >&2; n=$((n+1)); fi
 done < "$x.machos"
 rm -f "$x.machos"; [ "$n" -eq 0 ] || exit 1
+elf="$(find "$x/usr/local/mavergreen/llvm22" -type f -exec file {} + | grep ': *ELF' | cut -d: -f1 | head -3 || true)"
+[ -z "$elf" ] || fail "the pkg carries ELF: $(printf '%s' "$elf" | sed "s#$x/##" | tr '\n' ' ')"
 echo "PASS: package ($(printf '%s\n' "$list" | grep -c .) entries)"

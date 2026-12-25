@@ -27,6 +27,29 @@ job's find_package consumer runs under the family's cmake and shipyard (shipyard
 
 Not ingredients: `build/`, `tests/` and `packaging/` are this repo's own recipe.
 
+## Linux host archive
+
+`llvm22-<V>-linux-x86_64.tar.gz` (coordinator ruling, 2026-12-25) holds the pkg's own llvm22 prefix unchanged
+(the darwin payload, its `mavergreen.plist` and so its libcxx22 require), plus a Linux-host LLVM under
+`x86_64-unknown-linux-gnu/`. install-products lays it at `/usr/local/mavergreen/llvm22`, beside libcxx22's own
+Linux archive at `/usr/local/mavergreen/libcxx22`, so a Linux runner keeps the darwin payload for 10.9 cross-builds.
+
+- Path, a consumer contract (remill): `/usr/local/mavergreen/llvm22/x86_64-unknown-linux-gnu/{bin,lib,include}`.
+  Find it only with `LLVM_DIR=<that>/lib/cmake/llvm`: `CMAKE_PREFIX_PATH=/usr/local/mavergreen/llvm22` finds the
+  darwin `lib/cmake/llvm` first.
+- Built in ubuntu:22.04 (`build/linux/Dockerfile`) by clang22 under `--no-default-config`, against libcxx22's
+  `lib/x86_64-unknown-linux-gnu/libc++.so.1` and `libc++abi.so.1`, with libgcc's runtime and unwinder
+  (clang22 has no Linux compiler-rt) and `-mcx16`.
+- Every ELF: RUNPATH exactly `$ORIGIN/../lib:$ORIGIN/../../../libcxx22/lib/x86_64-unknown-linux-gnu`, NEEDED
+  `libc++.so.1` and `libc++abi.so.1`, nothing off an allowlist, and glibc floor GLIBC_2.34, libcxx22's
+  (`build/check-images-linux.sh`). Revisit the floor when the family names another (shipyard is to own the
+  family's Linux baseline image).
+- A consumer links both `.so` files by full path under `-nostdlib++` (any C++ object built with exceptions
+  references `__gxx_personality_v0`, in libc++abi; lld does not take it through libLLVM.so's NEEDED), adds
+  `-mcx16`, and carries a RUNPATH to libcxx22's Linux directory as well as to this `lib/`.
+- The darwin payload is the pkg's file for file (`build/check-host-archive.sh`); the subtree holds no Mach-O,
+  and nothing outside it is ELF.
+
 ## Declared state
 
 - upstream: UPSTREAM_VERSION
@@ -48,3 +71,5 @@ same upstream version, so its `llvm-22` manager's bump waits for llvm22's.
 
 - standalone-install-name:*/libcxx22/lib/libc++abi.1.dylib: libcxx22 keeps libc++abi's absolute install name so a process loads one libc++abi (revisit: with clang-22's own deviation of the same name)
 - libcxx-boundary:usr/local/mavergreen/llvm22/lib/libRemarks.dylib: a one-function C shim (_LLVMRemarkVersion) whose whole symbol table is external, so it holds no libc++; it loads libcxx22's libc++.1.dylib only because every image names it on the link line; exit: when shipyard's libcxx-boundary can prove that an image without local symbols holds no libc++
+- libcxx-boundary:opt/mavergreen/llvm22/lib/libRemarks.dylib: the same dylib in the Linux host archive, where conformance reads it by its opt/ path; a one-function C shim (_LLVMRemarkVersion) whose whole symbol table is external, so it holds no libc++; it loads libcxx22's libc++.1.dylib only because every image names it on the link line; exit: when shipyard's libcxx-boundary can prove that an image without local symbols holds no libc++
+- on-host:linux-x86_64: on-host-smoke cannot lay down the archive's libcxx22 require, so the on-host job stages it in the same guest step before the smoke; exit: when on-host-smoke lays down requires (QUEUE 377)
