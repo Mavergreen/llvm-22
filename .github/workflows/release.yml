@@ -3,8 +3,8 @@ name: release
 # llvm22: LLVM 22 for Mac OS X 10.9 x86_64 (libLLVM.dylib on libcxx22's libc++.1.dylib), versioned
 # <upstream>-mavericks.N. A push to main publishes when release-decision.sh says the declared state or this
 # repo's own code moved since the last release. Archive-first: the standalone archive is built, the pkg derived.
-# DRAFT, not yet run: the build needs a clang22 whose Recaulk passes -all_load (spec, "Dylib build depends on a
-# Recaulk fix"), and the Linux-hosted cross leg is UNVERIFIED until it has run here once.
+# The Linux host archive is the pkg's prefix plus a Linux-host LLVM under x86_64-unknown-linux-gnu/
+# (INGREDIENTS.md "Linux host archive"): build-linux makes the tree, collect writes the archive.
 on:
   push:
     branches: [main]
@@ -154,21 +154,82 @@ jobs:
             --channel-title "LLVM 22 for Mavericks" --version "$VER" \
             --pkg-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/$VER/$(basename "$PKG")" \
             --notes-file "$DIST/RELEASE_NOTES.md" --pkg "$PKG" --min-os 10.9.5
-      - name: Artifact conformance
-        env:
-          VER: ${{ steps.ver.outputs.ver }}
-        run: sh "$SHIPYARD_SCRIPTS/artifact-facts.sh" "$DIST" "$VER" | sh "$SHIPYARD_SCRIPTS/check-artifact-conformance.sh"
       - name: The build must not have written into the source tree
         run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh"
       - uses: actions/upload-artifact@v7
         with:
+          name: llvm22-darwin
+          path: ${{ env.DIST }}/*
+
+  # The Linux-host tree, built in ubuntu:22.04 (build/linux/Dockerfile) so its glibc floor is libcxx22's,
+  # gated by build/check-images-linux.sh and a find_package consumer in the same container.
+  build-linux:
+    needs: version-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Install mavericks-shipyard
+        uses: Mavergreen/shipyard/.github/actions/install@v1
+      - name: Build the Linux-host tree in the ubuntu 22.04 baseline
+        run: |
+          set -eu
+          tree="$(sh build/build-linux-container.sh "$RUNNER_TEMP/linux-work")"
+          tar -C "$tree" -czf "$RUNNER_TEMP/llvm22-linux-tree.tar.gz" .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: llvm22-linux-tree
+          path: ${{ runner.temp }}/llvm22-linux-tree.tar.gz
+          if-no-files-found: error
+
+  # The release's one artifact: the darwin dist plus the Linux host archive (build/package-linux.sh), checked
+  # against the pkg it comes from, then conformance over all of it.
+  collect:
+    needs: [version-check, build, build-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Install mavericks-shipyard
+        uses: Mavergreen/shipyard/.github/actions/install@v1
+      - name: Where things go
+        run: echo "DIST=$RUNNER_TEMP/dist" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v8
+        with: { name: llvm22-darwin, path: "${{ runner.temp }}/dist" }
+      - uses: actions/download-artifact@v8
+        with: { name: llvm22-linux-tree, path: "${{ runner.temp }}/linux-tree-tar" }
+      - name: Prerequisites (cpio for pkg payloads)
+        run: command -v cpio >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq cpio; }
+      - name: Write and check the Linux host archive
+        env:
+          VER: ${{ needs.build.outputs.ver }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/linux-tree" "$RUNNER_TEMP/host-sums"
+          tar -C "$RUNNER_TEMP/linux-tree" -xzf "$RUNNER_TEMP/linux-tree-tar/llvm22-linux-tree.tar.gz"
+          set -- "$DIST"/llvm22-*.pkg; [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "expected one llvm22 .pkg, found: $*"; exit 1; }
+          a="$(sh build/package-linux.sh "$1" "$RUNNER_TEMP/linux-tree" "$VER" "$DIST")"
+          sh build/check-host-archive.sh "$a" "$1"
+          (cd "$DIST" && sha256sum "$(basename "$a")") > "$RUNNER_TEMP/host-sums/llvm22-host.sha256"
+      - name: Artifact conformance
+        env:
+          VER: ${{ needs.build.outputs.ver }}
+        run: sh "$SHIPYARD_SCRIPTS/artifact-facts.sh" "$DIST" "$VER" | sh "$SHIPYARD_SCRIPTS/check-artifact-conformance.sh"
+      - uses: actions/upload-artifact@v7
+        with:
           name: llvm22
           path: ${{ env.DIST }}/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: llvm22-host-sums
+          path: ${{ runner.temp }}/host-sums/llvm22-host.sha256
 
   # The pkg on a real Mac OS X 10.9 guest beside the published libcxx22: the image gate's repros
   # (ENOENT across the dylib boundary), the relocated copy, and a find_package consumer that runs.
   on-mavericks:
-    needs: [build]
+    needs: [collect]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -214,10 +275,40 @@ jobs:
             export PATH="/usr/local/mavergreen/bin:$PATH"  # shipyard-cmake and ninja: a step is not a login shell
             sh tests/find-package-test.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22
 
+  # The Linux host archive on its host (fleet's on-host-acceptance): shipyard's ubuntu-base guest, with
+  # libcxx22's Linux archive at /opt/mavergreen/libcxx22, where install-products lays it beside llvm22.
+  on-host:
+    needs: [collect]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Install mavericks-shipyard
+        uses: Mavergreen/shipyard/.github/actions/install@v1
+      - uses: actions/download-artifact@v8
+        with: { name: llvm22, path: dist }
+      - uses: actions/download-artifact@v8
+        with: { name: llvm22-host-sums, path: sums }
+      - name: libcxx22's Linux archive and shipyard's scripts, for the guest
+        run: |
+          set -eu
+          sh "$SHIPYARD_SCRIPTS/fetch_product_tar.sh" libcxx22 "$(tr -d '[:space:]' < components/libcxx22/version)" libcxx22-linux
+          cp -R "$SHIPYARD_SCRIPTS" .shipyard-scripts
+      - uses: Mavergreen/shipyard/.github/actions/guest@v1
+        with:
+          os: linux
+          arch: x86_64
+          script: |
+            SHIPYARD_SCRIPTS=/ws/.shipyard-scripts
+            mkdir -p /opt/mavergreen && rm -rf /opt/mavergreen/libcxx22 && cp -R libcxx22-linux /opt/mavergreen/libcxx22
+            sh "$SHIPYARD_SCRIPTS/on-host-smoke.sh" --sums sums/llvm22-host.sha256 dist/llvm22-*-linux-x86_64.tar.gz -- \
+              sh build/on-host-linux.sh /opt/mavergreen/llvm22/x86_64-unknown-linux-gnu "$(cat UPSTREAM_VERSION)"
+
   # A green PR means merging publishes, so the PR runs the scan whenever its merge would publish.
   scan:
-    needs: [build]
-    if: always() && needs.build.result == 'success' && (needs.build.outputs.publish == 'yes' || needs.build.outputs.as_main_publish == 'yes')
+    needs: [build, collect]
+    if: always() && needs.collect.result == 'success' && (needs.build.outputs.publish == 'yes' || needs.build.outputs.as_main_publish == 'yes')
     permissions:
       actions: read
       contents: read
@@ -228,7 +319,7 @@ jobs:
       SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
 
   publish:
-    needs: [version-check, build, scan, on-mavericks]
+    needs: [version-check, build, collect, scan, on-mavericks, on-host]
     if: needs.build.outputs.publish == 'yes'
     permissions:
       contents: write
@@ -242,7 +333,7 @@ jobs:
   required:
     name: required (release)
     if: always()
-    needs: [version-check, build, on-mavericks, scan, publish]
+    needs: [version-check, build, build-linux, collect, on-mavericks, on-host, scan, publish]
     runs-on: ubuntu-latest
     steps:
       - uses: Mavergreen/shipyard/.github/actions/required-gate@v1
