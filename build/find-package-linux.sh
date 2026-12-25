@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: Linux x86_64 only -- configures, builds and runs a Linux consumer; build-linux.sh calls it
+# platform: host-agnostic -- runs no macOS tool; meant for Linux x86_64: configures, builds and runs a Linux consumer; build-linux.sh calls it
 #   usage: build/find-package-linux.sh TREE LIBCXX22
 #          TREE is the Linux-host tree (x86_64-unknown-linux-gnu), LIBCXX22 libcxx22's Linux archive prefix.
 #          Lays them out as installed (.../llvm22/x86_64-unknown-linux-gnu beside .../libcxx22) at a fresh

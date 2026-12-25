@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: Linux x86_64 only -- builds the Linux-host tree on its own host, against the host's glibc
+# platform: host-agnostic -- runs no macOS tool; meant for Linux x86_64: builds the Linux-host tree on its own host, against the host's glibc
 #   usage: configure-linux.sh SOURCE BUILD CLANG22 LIBCXX22
 #          Configures llvm22 for an x86_64 Linux host: the same targets, components and options as
 #          configure-darwin.sh, installed at $PREFIX/x86_64-unknown-linux-gnu. CLANG22 is clang22's Linux

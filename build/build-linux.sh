@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: Linux x86_64 only -- the Linux-host tree is built on its host
+# platform: host-agnostic -- runs no macOS tool; meant for Linux x86_64: the Linux-host tree is built on its host
 #   usage: build-linux.sh
 #          Builds the Linux-host llvm22 tree and leaves it at
 #          $WORK/stage-linux/usr/local/mavergreen/llvm22/x86_64-unknown-linux-gnu, gated by
