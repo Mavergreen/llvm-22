@@ -39,3 +39,7 @@ export LLVM22_RPATHS='@loader_path/../lib;@loader_path/../deps/libcxx22/lib;@loa
 # libraries beside llvm22 (/usr/local/mavergreen/libcxx22), from <prefix>/x86_64-unknown-linux-gnu/{bin,lib}.
 export LLVM22_LINUX_TRIPLE=x86_64-unknown-linux-gnu
 export LLVM22_LINUX_RUNPATH='$ORIGIN/../lib:$ORIGIN/../../../libcxx22/lib/x86_64-unknown-linux-gnu'
+# The Linux-host tree's glibc floor (coordinator, 2026-12-25): libcxx22's, so a Linux consumer never needs a
+# newer glibc for LLVM than for the libc++ it links. Built in ubuntu:22.04; check-images-linux.sh fails above it.
+# Revisit when the family names another floor.
+export LLVM22_LINUX_GLIBC_MAX=2.34

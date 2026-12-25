@@ -9,7 +9,8 @@
 #            - it does not NEED libc++.so.1 and libc++abi.so.1 (libcxx22's; LLVM throws, and lld needs the
 #              personality routine's library directly), or it NEEDS libstdc++.so.6;
 #            - it defines _ZGVZNSt3__116generic_categoryEvE6helper: a private libc++ got in.
-#          Then it prints the highest GLIBC_ symbol version any image needs: the archive's glibc floor.
+#            - it needs a GLIBC_ symbol version above LLVM22_LINUX_GLIBC_MAX (libcxx22's floor).
+#          It prints the highest GLIBC_ version any image needs: the tree's measured glibc floor.
 #          Tools: CLANG22 (a clang22 prefix) or fetch_clang22.sh components/clang22.
 set -eu
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -39,9 +40,13 @@ while IFS= read -r f; do
   if { "$N" --defined-only "$f" 2>/dev/null; "$N" -D --defined-only "$f" 2>/dev/null; } | grep -q " $GUARD\$"; then
     say "$r defines $GUARD (a private libc++)"
   fi
-  "$RE" -V "$f" | grep -o 'GLIBC_[0-9][0-9.]*' >>"$vers" || true
+  for v in $("$RE" -V "$f" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -u); do
+    echo "$v" >>"$vers"
+    top="$(printf '%s\n%s\n' "$v" "$LLVM22_LINUX_GLIBC_MAX" | sort -t. -k1,1n -k2,2n -k3,3n "$vers" | tail -1)"
+    [ "$top" = "$LLVM22_LINUX_GLIBC_MAX" ] || say "$r needs GLIBC_$v, above the floor $LLVM22_LINUX_GLIBC_MAX"
+  done
 done <"$imgs"
 [ "$n" -gt 0 ] || { echo "check-images-linux: no ELF image under $P" >&2; exit 1; }
-floor="$(sed 's/GLIBC_//' "$vers" | sort -u -t. -k1,1n -k2,2n -k3,3n | tail -1)"
+floor="$(sort -u -t. -k1,1n -k2,2n -k3,3n "$vers" | tail -1)"
 [ "$bad" -eq 0 ] || { echo "check-images-linux: $bad finding(s) over $n image(s)" >&2; exit 1; }
 echo "check-images-linux: ok, $n image(s); glibc floor ${floor:-none}"
