@@ -290,20 +290,15 @@ jobs:
         with: { name: llvm22, path: dist }
       - uses: actions/download-artifact@v8
         with: { name: llvm22-host-sums, path: sums }
-      - name: libcxx22's Linux archive and shipyard's scripts, for the guest
-        run: |
-          set -eu
-          sh "$SHIPYARD_SCRIPTS/fetch_product_tar.sh" libcxx22 "$(tr -d '[:space:]' < components/libcxx22/version)" libcxx22-linux
-          cp -R "$SHIPYARD_SCRIPTS" .shipyard-scripts
+      - name: shipyard's scripts, for the guest
+        run: cp -R "$SHIPYARD_SCRIPTS" .shipyard-scripts
       - uses: Mavergreen/shipyard/.github/actions/guest@v1
         with:
           os: linux
           arch: x86_64
+          packages: curl ca-certificates
           script: |
-            SHIPYARD_SCRIPTS=/ws/.shipyard-scripts
-            mkdir -p /opt/mavergreen && rm -rf /opt/mavergreen/libcxx22 && cp -R libcxx22-linux /opt/mavergreen/libcxx22
-            sh "$SHIPYARD_SCRIPTS/on-host-smoke.sh" --sums sums/llvm22-host.sha256 dist/llvm22-*-linux-x86_64.tar.gz -- \
-              sh build/on-host-linux.sh /opt/mavergreen/llvm22/x86_64-unknown-linux-gnu "$(cat UPSTREAM_VERSION)"
+            sh .shipyard-scripts/on-host-smoke.sh --sums sums/llvm22-host.sha256 dist/llvm22-*-linux-x86_64.tar.gz -- sh build/on-host-linux.sh /opt/mavergreen/llvm22/x86_64-unknown-linux-gnu "$(cat UPSTREAM_VERSION)"
 
   # A green PR means merging publishes, so the PR runs the scan whenever its merge would publish.
   scan:
