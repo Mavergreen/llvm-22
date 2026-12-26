@@ -43,6 +43,17 @@
       "depNameTemplate": "Mavergreen/ninja",
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-mavericks\\.(?<build>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The Linux build's base image: its digest only (see packageRules).",
+      "managerFilePatterns": [
+        "/^build/linux/base-image$/"
+      ],
+      "matchStrings": [
+        "^(?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)\\s*$"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -55,8 +66,8 @@
     },
     {
       "description": "The Linux build's base image stays on ubuntu 22.04 and takes its digests only: a newer ubuntu raises the archive's glibc floor above 2.34 (26.04 needs 2.38, PR #8). Not an automerge exception.",
-      "matchManagers": [
-        "dockerfile"
+      "matchFileNames": [
+        "build/linux/base-image"
       ],
       "matchDepNames": [
         "ubuntu"
