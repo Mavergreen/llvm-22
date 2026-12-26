@@ -13,7 +13,7 @@ SP="$(cd "$SHIPYARD_SCRIPTS/../../../.." && pwd)"   # the shipyard prefix: <pref
 [ -x "$SP/bin/shipyard-cmake" ] || { echo "build-linux-container: no shipyard prefix at $SP" >&2; exit 1; }
 mkdir -p "$1"; W="$(cd "$1" && pwd)"
 if command -v docker >/dev/null 2>&1; then C=docker; else C=podman; fi
-"$C" build -q -t llvm22-linux-build "$H/build/linux" >&2
+"$C" build -q -t llvm22-linux-build --build-arg "BASE_IMAGE=$(cat "$H/build/linux/base-image")" "$H/build/linux" >&2
 "$C" run --rm -v "$H:/src:ro" -v "$SP:$SP:ro" -v "$W:/work" -w /src \
   -e "SHIPYARD_SCRIPTS=$SHIPYARD_SCRIPTS" -e "PATH=$SP/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
   -e MAVERICKS_WORK=/work -e MAVERICKS_BUILD_ROOT=/work/mm-build -e HOME=/work/home \

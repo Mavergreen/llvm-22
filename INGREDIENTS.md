@@ -13,13 +13,14 @@ change to it reaches a release. The own upstream is LLVM; an own-upstream bump c
 | MacOSX10.9 SDK, Sparkle | `Mavergreen/shipyard@v1` | ✅ github-actions manager | content moves with `@v1` |
 
 Patches (`patches/*.patch`, applied by shipyard's `apply_patches.sh`), byte copies of clang-22's
-(d1b80a0), the four that touch LLVM proper; clang-22 drops them once it builds against llvm22:
+(f9c07bc), the five that touch LLVM proper; clang-22 drops them once it builds against llvm22:
 `0001-arm64e-x1-tbd.patch` (ld64.lld and llvm-objdump read macOS 27's SDK stubs; upstream's),
 `0008-llvm-objcopy-macho-refuse-header-overflow.patch` (llvm-install-name-tool refuses load commands that
 outgrow the header pad; ours), `0011-llvm-coro-frame-stable-alloca-sort.patch` (a coroutine frame's
-layout depends on the IR alone, so Linux- and Mac-hosted builds agree; ours), and
+layout depends on the IR alone, so Linux- and Mac-hosted builds agree; ours),
 `0012-llvm-objcopy-macho-reexport-dylib.patch` (llvm-install-name-tool edits a dylib that re-exports
-another, as libcxx22's `libc++.1.dylib` does; ours).
+another, as libcxx22's `libc++.1.dylib` does; ours), and `0013-llvm-otool-honour-arch.patch` (llvm-otool
+-arch reads the slice it names, not the host's; ours).
 
 Test-only, not shipped and so not in the declared state (a bump releases nothing): the 10.9 acceptance
 job's find_package consumer runs under the family's cmake and shipyard (shipyard's own pins) and ninja
@@ -74,7 +75,7 @@ same upstream version, so its `llvm-22` manager's bump waits for llvm22's.
 
 ## Conformance deviations
 
-- pin:build/linux/Dockerfile: Renovate moves the ubuntu:22.04 digest in it, an ingredient pin that ships with the next release instead of cutting one; so a change to its apt list cuts none either (exit: the digest gets a pin file of its own, with the next release)
+- pin:build/linux/base-image: the ubuntu:22.04 digest the Linux tree is built in; Renovate moves it, and it ships with the next release instead of cutting one
 - standalone-install-name:*/libcxx22/lib/libc++abi.1.dylib: libcxx22 keeps libc++abi's absolute install name so a process loads one libc++abi (revisit: with clang-22's own deviation of the same name)
 - libcxx-boundary:usr/local/mavergreen/llvm22/lib/libRemarks.dylib: a one-function C shim with no hidden function start (its one start is the exported _LLVMRemarkVersion, so all its code is exported); libc++'s data alone could still be inside, so a stateless copy is possible; it loads libcxx22's libc++.1.dylib only because every image names it on the link line; exit: keep its local symbols, or link it to libcxx22 alone
 - libcxx-boundary:opt/mavergreen/llvm22/lib/libRemarks.dylib: the same dylib in the Linux host archive, where conformance reads it by its opt/ path; a one-function C shim with no hidden function start (its one start is the exported _LLVMRemarkVersion, so all its code is exported); libc++'s data alone could still be inside, so a stateless copy is possible; it loads libcxx22's libc++.1.dylib only because every image names it on the link line; exit: keep its local symbols, or link it to libcxx22 alone
