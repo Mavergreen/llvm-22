@@ -277,6 +277,7 @@ jobs:
             done
             export SHIPYARD_SCRIPTS="$PWD/.shipyard-scripts" CLANG22=/usr/local/mavergreen/clang22
             sh build/check-images.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22 --repros --relocate
+            TC="$CLANG22" OTOOL=/usr/local/mavergreen/llvm22/bin/llvm-otool sh tests/otool-arch-test.sh
             export PATH="/usr/local/mavergreen/bin:$PATH"  # shipyard-cmake and ninja: a step is not a login shell
             sh tests/find-package-test.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22
 

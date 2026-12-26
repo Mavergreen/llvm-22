@@ -3,8 +3,8 @@
 #   usage: build-linux.sh
 #          Builds the Linux-host llvm22 tree and leaves it at
 #          $WORK/stage-linux/usr/local/mavergreen/llvm22/x86_64-unknown-linux-gnu, gated by
-#          build/check-images-linux.sh and a find_package consumer (build/find-package-linux.sh); prints
-#          that path last. Inputs, all pinned (build/versions.sh): the
+#          build/check-images-linux.sh, a find_package consumer (build/find-package-linux.sh) and
+#          tests/otool-arch-test.sh; prints that path last. Inputs, all pinned (build/versions.sh): the
 #          patched LLVM source, clang22's Linux archive (fetch_clang22.sh) and libcxx22's Linux archive
 #          (fetch_product_tar.sh, verified against its release's SHA256SUMS), unpacked at
 #          $WORK/libcxx22-linux. MAVERICKS_JOBS overrides the job count.
@@ -27,4 +27,6 @@ DESTDIR="$WORK/stage-linux" ninja -C "$BLD" install-distribution
 TREE="$WORK/stage-linux$PREFIX/$LLVM22_LINUX_TRIPLE"
 CLANG22="$CL" sh "$REPO_ROOT/build/check-images-linux.sh" "$TREE" >&2
 CLANG22="$CL" sh "$REPO_ROOT/build/find-package-linux.sh" "$TREE" "$LX" >&2
+# The stage has no libcxx22 beside it for the RUNPATH to find, hence LD_LIBRARY_PATH.
+LD_LIBRARY_PATH="$LX/lib/$LLVM22_LINUX_TRIPLE" TC="$CL" OTOOL="$TREE/bin/llvm-otool" sh "$REPO_ROOT/tests/otool-arch-test.sh" >&2
 echo "$TREE"
