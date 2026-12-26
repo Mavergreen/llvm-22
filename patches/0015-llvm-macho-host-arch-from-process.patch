@@ -1,0 +1,20 @@
+Mavergreen's own, not yet upstream: a universal Mach-O file's "host" slice is the one for the CPU the
+tool runs as, not for the built-in default target.
+
+Why: MachOObjectFile::getHostArch returned the default target triple, which is the host's only when LLVM
+is configured to target its host by default. llvm22 targets x86_64 Mac OS X 10.9 on every host, so on
+Apple Silicon llvm-objdump, llvm-otool, llvm-nm and llvm-size with no -arch would show a universal file's
+x86_64 slice, where cctools show arm64's. sys::getProcessTriple is the host's in every configuration.
+
+diff --git a/llvm/lib/Object/MachOObjectFile.cpp b/llvm/lib/Object/MachOObjectFile.cpp
+--- a/llvm/lib/Object/MachOObjectFile.cpp
++++ b/llvm/lib/Object/MachOObjectFile.cpp
+@@ -2885,7 +2885,7 @@
+ }
+ 
+ Triple MachOObjectFile::getHostArch() {
+-  return Triple(sys::getDefaultTargetTriple());
++  return Triple(sys::getProcessTriple());
+ }
+ 
+ bool MachOObjectFile::isValidArch(StringRef ArchFlag) {

@@ -359,6 +359,8 @@ jobs:
           /usr/local/bin/mavergreen check
           sh build/check-images.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22 --repros --relocate
           sh tests/native-consumer-test.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22 arm64
+          tc="$(sh "$SHIPYARD_SCRIPTS/fetch_clang22.sh" components/clang22)"
+          TC="$tc" OTOOL=/usr/local/mavergreen/llvm22/bin/llvm-otool sh tests/otool-arch-test.sh
 
   # The Linux host archive on its host (fleet's on-host-acceptance): shipyard's ubuntu-base guest, with
   # libcxx22's Linux archive at /opt/mavergreen/libcxx22, where install-products lays it beside llvm22.

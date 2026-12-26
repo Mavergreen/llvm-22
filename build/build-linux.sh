@@ -28,5 +28,6 @@ TREE="$WORK/stage-linux$PREFIX/$LLVM22_LINUX_TRIPLE"
 CLANG22="$CL" sh "$REPO_ROOT/build/check-images-linux.sh" "$TREE" >&2
 CLANG22="$CL" sh "$REPO_ROOT/build/find-package-linux.sh" "$TREE" "$LX" >&2
 # The stage has no libcxx22 beside it for the RUNPATH to find, hence LD_LIBRARY_PATH.
+LD_LIBRARY_PATH="$LX/lib/$LLVM22_LINUX_TRIPLE" "$TREE/bin/llc" --version | grep -x ' *Default target: x86_64-apple-macos10\.9' >&2 || { echo "build-linux: llc's default target is not x86_64-apple-macos10.9" >&2; exit 1; }
 LD_LIBRARY_PATH="$LX/lib/$LLVM22_LINUX_TRIPLE" TC="$CL" OTOOL="$TREE/bin/llvm-otool" sh "$REPO_ROOT/tests/otool-arch-test.sh" >&2
 echo "$TREE"

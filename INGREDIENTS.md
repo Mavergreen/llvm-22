@@ -20,8 +20,10 @@ outgrow the header pad; ours), `0011-llvm-coro-frame-stable-alloca-sort.patch` (
 layout depends on the IR alone, so Linux- and Mac-hosted builds agree; ours),
 `0012-llvm-objcopy-macho-reexport-dylib.patch` (llvm-install-name-tool edits a dylib that re-exports
 another, as libcxx22's `libc++.1.dylib` does; ours), and `0013-llvm-otool-honour-arch.patch` (llvm-otool
--arch reads the slice it names, not the host's; ours). The sixth is llvm22's own:
-`0014-llvm-default-triple-keeps-version.patch` (the default target stays 10.9 on a newer Mac; ours).
+-arch reads the slice it names, not the host's; ours). Two are llvm22's own:
+`0014-llvm-default-triple-keeps-version.patch` (the default target stays 10.9 on a newer Mac; ours) and
+`0015-llvm-macho-host-arch-from-process.patch` (llvm-otool, llvm-nm and llvm-size with no -arch show the
+host's slice, not the default target's; ours).
 
 Test-only, not shipped and so not in the declared state (a bump releases nothing): the 10.9 acceptance
 job's find_package consumer runs under the family's cmake and shipyard (shipyard's own pins) and ninja
@@ -35,8 +37,9 @@ The pkg and the standalone archive carry x86_64 for 10.9 and arm64 for macOS 11 
 archives included, at the same paths (coordinator ruling, shipyard QUEUE 372). `build/build-darwin.sh` builds each
 slice and `build/merge-slices.sh` merges them.
 
-- `LLVM_DEFAULT_TARGET_TRIPLE` is `x86_64-apple-macos10.9` in both slices, the family's default target: llc
-  reads it when no triple is named. Upstream would replace its version with the running macOS's;
+- `LLVM_DEFAULT_TARGET_TRIPLE` is `x86_64-apple-macos10.9` in both slices, the family's default target: llc,
+  llvm-mc, llvm-mca and llvm-exegesis read it when no triple is named, and so does `LLVMGetDefaultTargetTriple()`; a
+  program that wants its host asks `sys::getProcessTriple()`. Upstream would replace its version with the running macOS's;
   `patches/0014-llvm-default-triple-keeps-version.patch` keeps 10.9 on every Mac. lli runs code in its own process,
   so it uses the host's triple. `LLVM_HOST_TRIPLE` and `LLVM_NATIVE_*` are each slice's own, because an
   in-process JIT needs them.
@@ -72,8 +75,8 @@ Linux archive at `/usr/local/mavergreen/libcxx22`, so a Linux runner keeps the d
   `__rseq_size` and `__rseq_offset` at GLIBC_2.35, above the floor. `configure-linux.sh` drops it from the
   distribution and `check-images-linux.sh` fails a tree that carries it. Exit: when the family glibc floor
   (shipyard QUEUE 375) reaches 2.35, or upstream guards `GLIBC_INITS_RSEQ` at run time.
-- `LLVM_DEFAULT_TARGET_TRIPLE` is `x86_64-apple-macos10.9` here too (coordinator ruling, 2026-12-26): llc with no
-  triple named targets 10.9, not Linux. `LLVM_HOST_TRIPLE` stays `x86_64-unknown-linux-gnu`, which JITs use.
+- `LLVM_DEFAULT_TARGET_TRIPLE` is `x86_64-apple-macos10.9` here too (coordinator ruling, 2026-12-26): llc or
+  llvm-mc with no triple named targets 10.9, not Linux, and `LLVMGetDefaultTargetTriple()` answers 10.9 as well. `LLVM_HOST_TRIPLE` stays `x86_64-unknown-linux-gnu`, which JITs use.
 - The darwin payload is the pkg's file for file (`build/check-host-archive.sh`); the subtree holds no Mach-O,
   and nothing outside it is ELF.
 
