@@ -63,11 +63,20 @@ jobs:
             as_main_publish="$(sed -n 's/^as_main_publish=//p' "$RUNNER_TEMP/as-main")"
             sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product llvm22 --version "$as_main_version" --sha "$GITHUB_SHA" \
               --mode "$as_main_mode" --publishing no --if-merged-publishes "$as_main_publish"
+            # The PR builds and tests the version its merge publishes, not the one already out (shipyard QUEUE 385).
+            if [ "$as_main_publish" = yes ]; then t=$as_main_version; mode=$as_main_mode; fi
           else
             sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product llvm22 --version "$t" --sha "$GITHUB_SHA" \
               --mode "$mode" --publishing "$pub"
           fi
           { echo "tag=$t"; echo "publish=$pub"; echo "mode=$mode"; echo "as_main_publish=${as_main_publish:-no}"; } >> "$GITHUB_OUTPUT"
+      # Before the long builds; the build job writes the ones that ship.
+      - name: The release notes generate
+        env:
+          V: ${{ steps.tag.outputs.tag }}
+        run: |
+          sh "$SHIPYARD_SCRIPTS/release-notes.sh" --tag "$V" --version "$V" --product "LLVM 22" \
+            --min-os 10.9.5 --out "$RUNNER_TEMP/RELEASE_NOTES.md"
 
   # One slice of the universal llvm22 per job, cross-built on Linux with the pinned clang22, host tablegen first
   # (build/build-darwin.sh): two `all`-target builds in one job would take twice as long, nearer the 360-minute cap.
