@@ -10,7 +10,7 @@ change to it reaches a release. The own upstream is LLVM; an own-upstream bump c
 | clang22 (the compiler; carries Recaulk through its `clang.cfg`) | `components/clang22/version` | ✅ `github-releases` on `Mavergreen/clang-22`, `-mavericks.N` versioning | declared state → `-mavericks.(N+1)` |
 | libcxx22 (`libc++.1.dylib`, linked by every image and required by the pkg) | `components/libcxx22/version` (its pkg verified by `fetch_product_pkg.sh` against that release's `SHA256SUMS`) | ✅ same manager as clang22 | declared state → `-mavericks.(N+1)`; the pkg's floor is this version |
 | LLVM release-signing keys | `keys/llvm-release.asc` | ❌ **untrackable**: LLVM's release-key bundle (https://releases.llvm.org/release-keys.asc) has no version or datasource to compare; refreshed by hand, as clang-22's | not watched; a stale bundle fails `gpg --verify` loudly, never silently |
-| MacOSX10.9 SDK, Sparkle | `Mavergreen/shipyard@v1` | ✅ github-actions manager | content moves with `@v1` |
+| MacOSX10.9 SDK (x86_64), MacOSX11.3 SDK (arm64), Sparkle | `Mavergreen/shipyard@v1` | ✅ github-actions manager | content moves with `@v1` |
 
 Patches (`patches/*.patch`, applied by shipyard's `apply_patches.sh`), byte copies of clang-22's
 (f9c07bc), the five that touch LLVM proper; clang-22 drops them once it builds against llvm22:
@@ -27,6 +27,22 @@ job's find_package consumer runs under the family's cmake and shipyard (shipyard
 (`components/ninja/version`, ✅ `github-releases` on `Mavergreen/ninja`, `-mavericks.N` versioning).
 
 Not ingredients: `build/`, `tests/` and `packaging/` are this repo's own recipe.
+
+## Universal
+
+The pkg and the standalone archive carry x86_64 for 10.9 and arm64 for macOS 11 in every Mach-O file, static
+archives included, at the same paths (coordinator ruling, shipyard QUEUE 372). `build/build-darwin.sh` builds each
+slice and `build/merge-slices.sh` merges them.
+
+- `LLVM_DEFAULT_TARGET_TRIPLE` is `x86_64-apple-macos10.9` in both slices, the family's default target: llc, opt
+  and lli read it when no triple is named. `LLVM_HOST_TRIPLE` and `LLVM_NATIVE_*` are each slice's own, because an
+  in-process JIT needs them.
+- Three installed text files differ between the slices, and `build/merge-slice-texts.sh` ships one of each: it fails
+  on any difference it does not list, so an LLVM bump cannot add one unnoticed. `LLVMConfig.cmake`'s answers follow
+  the consumer's target; a project that builds both arches in one configure gets the x86_64 ones.
+- `tests/native-consumer-test.sh` configures and links a consumer for each arch on Linux, and runs it, a JIT included,
+  on 10.9 (`on-mavericks`) and on Apple Silicon (`modern-smoke`, macOS 26). UNVERIFIED: macOS 11 to 15 on arm64.
+- On an x86_64 Mac `mavergreen slim` leaves `bin/` x86_64 alone; `lib/` keeps both slices, since consumers link it.
 
 ## Linux host archive
 
@@ -75,6 +91,11 @@ same upstream version, so its `llvm-22` manager's bump waits for llvm22's.
 
 ## Conformance deviations
 
+- macos-runner:release.yml:modern-smoke: installs the pkg and runs its arm64 slice, a JIT included, on Apple Silicon, which no Linux runner can; exit: none while the slice ships
+- arm64:usr/local/mavergreen/llvm22/bin/*: remill and baude lift natively on Apple Silicon, and remill's arm64 build runs these tools (llvm-link, llvm-config, llvm-tblgen); revisit if remill drops its arm64 slice or Rosetta lifting is ruled good enough
+- arm64:usr/local/mavergreen/llvm22/lib/*: remill's arm64 slice links libLLVM and the static libraries; retires with the line above
+- arm64:opt/mavergreen/llvm22/bin/*: the same programs in the Linux host archive, which carries the pkg's payload unchanged; retires with the first line
+- arm64:opt/mavergreen/llvm22/lib/*: the same libraries in the Linux host archive; retires with the first line
 - pin:build/linux/base-image: the ubuntu:22.04 digest the Linux tree is built in; Renovate moves it, and it ships with the next release instead of cutting one
 - unlinked:build/linux/base-image: Docker Hub publishes no notes for an ubuntu:22.04 digest; the pin itself names the image
 - standalone-install-name:*/libcxx22/lib/libc++abi.1.dylib: libcxx22 keeps libc++abi's absolute install name so a process loads one libc++abi (revisit: with clang-22's own deviation of the same name)

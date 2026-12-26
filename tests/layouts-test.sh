@@ -32,9 +32,9 @@ printf '#include <cstdio>\n#include <string>\nstd::string llvm_stub();\nint main
 # shellcheck disable=SC2086
 "$CL/bin/clang++" "$T/m.cpp" "$tree/lib/libLLVM.dylib" $link $rp -o "$tree/bin/stubtool"
 mkdir -p "$tree/deps/libcxx22"; cp -R "$LX/lib" "$tree/deps/libcxx22/lib"
-# libcxx22's dylibs are universal and llvm22 is x86_64 only, so the bundled copies are thinned as build/package.sh does.
+# The stub is x86_64 alone, since 10.9's clang22 has no arm64 target, so the bundled libcxx22 is thinned to match it.
 for l in libc++.1.dylib libc++abi.1.dylib; do "$CL/bin/llvm-lipo" "$LX/lib/$l" -thin x86_64 -output "$tree/deps/libcxx22/lib/$l"; done
-CLANG22="$CL" sh "$R/build/check-images.sh" "$tree" || fail "check-images.sh refused the stub"
+CLANG22="$CL" sh "$R/build/check-images.sh" "$tree" --archs x86_64 || fail "check-images.sh refused the stub"
 A="$T/llvm22-$V-macos-x86_64.tar.gz"
 echo "== 1. archive"
 sh "$SHIPYARD_SCRIPTS/stage_standalone.sh" "$T/root" llvm22 "$V" x86_64 "$A" 2>"$T/1.err" || { cat "$T/1.err"; fail "stage_standalone.sh"; }
