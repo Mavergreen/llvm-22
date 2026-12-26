@@ -32,6 +32,8 @@ printf '#include <cstdio>\n#include <string>\nstd::string llvm_stub();\nint main
 # shellcheck disable=SC2086
 "$CL/bin/clang++" "$T/m.cpp" "$tree/lib/libLLVM.dylib" $link $rp -o "$tree/bin/stubtool"
 mkdir -p "$tree/deps/libcxx22"; cp -R "$LX/lib" "$tree/deps/libcxx22/lib"
+# libcxx22's dylibs are universal and llvm22 is x86_64 only, so the bundled copies are thinned as build/package.sh does.
+for l in libc++.1.dylib libc++abi.1.dylib; do "$CL/bin/llvm-lipo" "$LX/lib/$l" -thin x86_64 -output "$tree/deps/libcxx22/lib/$l"; done
 CLANG22="$CL" sh "$R/build/check-images.sh" "$tree" || fail "check-images.sh refused the stub"
 A="$T/llvm22-$V-macos-x86_64.tar.gz"
 echo "== 1. archive"

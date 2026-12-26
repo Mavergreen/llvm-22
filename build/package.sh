@@ -19,6 +19,9 @@ w="$(mktemp -d "${TMPDIR:-/tmp}/llvm22-package.XXXXXX")"; trap 'rm -rf "$w"' EXI
 tree="$w/sa/usr/local/mavergreen/llvm22"; mkdir -p "$tree" "$OUT"
 cp -pR "$SP/." "$tree/"
 mkdir -p "$tree/deps/libcxx22"; cp -pR "$LX/lib" "$tree/deps/libcxx22/lib"
+# libcxx22's dylibs are universal and llvm22 is x86_64 only, so the bundled copies are thinned (until QUEUE 372).
+LP="${CLANG22:-$(sh "$SHIPYARD_SCRIPTS/fetch_clang22.sh" "$CLANG22_PIN")}/bin/llvm-lipo"
+for l in libc++.1.dylib libc++abi.1.dylib; do "$LP" "$LX/lib/$l" -thin x86_64 -output "$tree/deps/libcxx22/lib/$l"; done
 A="$OUT/llvm22-$V-macos-x86_64.tar.gz"
 sh "$SHIPYARD_SCRIPTS/stage_standalone.sh" "$w/sa" llvm22 "$V" x86_64 "$A" >&2
 req="libcxx22>=$LIBCXX22_VERSION"
