@@ -136,7 +136,7 @@ jobs:
         run: |
           set -eu
           for a in x86_64 arm64; do mkdir -p "$RUNNER_TEMP/$a"; tar -C "$RUNNER_TEMP/$a" -xzf "$RUNNER_TEMP/slices/slice-$a.tar.gz"; done
-          stage="$(sh build/merge-slices.sh "$RUNNER_TEMP/x86_64" "$RUNNER_TEMP/arm64" "$RUNNER_TEMP/universal/llvm22" | tail -1)"
+          stage="$(sh build/merge-slices.sh "$RUNNER_TEMP/x86_64" "$RUNNER_TEMP/arm64" "$RUNNER_TEMP/universal/llvm22")"
           lx="$RUNNER_TEMP/libcxx22"
           sh "$SHIPYARD_SCRIPTS/fetch_product_pkg.sh" libcxx22 "$(tr -d '[:space:]' < components/libcxx22/version)" "$lx"
           echo "STAGE=$stage" >> "$GITHUB_ENV"
