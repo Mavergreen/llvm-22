@@ -2,7 +2,7 @@
 # platform: host-agnostic -- llvm-otool reads Mach-O anywhere
 # clang-22's tests/otool-arch-test.sh (f9c07bc), but for this header and its two defaults: llvm22 has no clang, so
 # TC is a clang22 prefix and OTOOL is ours. SKIP (77) without both; build-linux.sh runs it on the Linux tree and
-# release.yml's on-mavericks on the installed pkg. llvm-otool -arch must read the slice it names, and end as cctools'
+# release.yml's on-mavericks and modern-smoke on the installed pkg. llvm-otool -arch must read the slice it names, and end as cctools'
 # otool does when the file has no such slice. LLVM 22.1.8 took -arch and read the host's slice whatever it
 # said (patches/0013).
 #
@@ -103,7 +103,7 @@ done
 echo text > "$t/text"; "$TC/bin/llvm-ar" rc "$t/none.a" "$t/text"
 expect '1 ' -arch x86_64 -h "$t/none.a"
 
-# With no -arch: the host's slice, as before.
+# With no -arch: the host's slice, whatever the default target (patches/0015).
 case "$(uname -m)" in arm64|aarch64) host=arm64 ;; *) host=x86_64 ;; esac
 run -D "$t/fat"; [ "$(tail -1 "$t/out")" = "/$host/libf.dylib" ] || fail "with no -arch: $(cat "$t/out"), wanted the host's slice"
 
