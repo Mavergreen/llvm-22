@@ -90,7 +90,7 @@ jobs:
       - name: Build the ${{ matrix.arch }} slice
         run: |
           set -eu
-          stage="$(sh build/build-darwin.sh "${{ matrix.arch }}" | tail -1)"
+          stage="$(sh build/build-darwin.sh "${{ matrix.arch }}")"
           tar -C "$stage" -czf "$RUNNER_TEMP/slice-${{ matrix.arch }}.tar.gz" .
       - uses: actions/upload-artifact@v7
         with:
