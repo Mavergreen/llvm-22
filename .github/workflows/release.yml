@@ -238,7 +238,7 @@ jobs:
   collect:
     needs: [version-check, build, build-linux]
     runs-on: ubuntu-latest
-    timeout-minutes: 90   # conformance over pkg, standalone and Linux archives; about 22 min at nice 19 on pet, 2026-12-25
+    timeout-minutes: 90   # conformance over pkg, standalone and Linux archives; about 40 min at nice 19 on pet with both slices, 2026-12-26
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
