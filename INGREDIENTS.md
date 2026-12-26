@@ -74,6 +74,7 @@ same upstream version, so its `llvm-22` manager's bump waits for llvm22's.
 
 ## Conformance deviations
 
+- pin:build/linux/Dockerfile: Renovate moves the ubuntu:22.04 digest in it, an ingredient pin that ships with the next release instead of cutting one; so a change to its apt list cuts none either (exit: the digest gets a pin file of its own, with the next release)
 - standalone-install-name:*/libcxx22/lib/libc++abi.1.dylib: libcxx22 keeps libc++abi's absolute install name so a process loads one libc++abi (revisit: with clang-22's own deviation of the same name)
 - libcxx-boundary:usr/local/mavergreen/llvm22/lib/libRemarks.dylib: a one-function C shim with no hidden function start (its one start is the exported _LLVMRemarkVersion, so all its code is exported); libc++'s data alone could still be inside, so a stateless copy is possible; it loads libcxx22's libc++.1.dylib only because every image names it on the link line; exit: keep its local symbols, or link it to libcxx22 alone
 - libcxx-boundary:opt/mavergreen/llvm22/lib/libRemarks.dylib: the same dylib in the Linux host archive, where conformance reads it by its opt/ path; a one-function C shim with no hidden function start (its one start is the exported _LLVMRemarkVersion, so all its code is exported); libc++'s data alone could still be inside, so a stateless copy is possible; it loads libcxx22's libc++.1.dylib only because every image names it on the link line; exit: keep its local symbols, or link it to libcxx22 alone
