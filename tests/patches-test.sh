@@ -11,12 +11,12 @@ src="$(sh "$HERE/build/fetch-llvm-source.sh" "${MAVERICKS_WORK:-/tmp/mm-build/ll
 [ -f "$src/llvm/CMakeLists.txt" ] || fail "no llvm/CMakeLists.txt under $src"
 rec="$src/.mavergreen-patches"; [ -f "$rec" ] || fail "no $rec"
 want="$(cd "$HERE/patches" && for p in *.patch; do printf '%s  %s\n' "$(shasum -a 256 "$p" | cut -d' ' -f1)" "$p"; done)"
-n="$(ls "$HERE/patches"/*.patch | wc -l | tr -d ' ')"; [ "$n" = 5 ] || fail "expected 5 patches, have $n"
+n="$(ls "$HERE/patches"/*.patch | wc -l | tr -d ' ')"; [ "$n" = 6 ] || fail "expected 6 patches, have $n"
 for p in $(cd "$HERE/patches" && ls *.patch); do
   h="$(shasum -a 256 "$HERE/patches/$p" | cut -d' ' -f1)"
   grep -q "$h" "$rec" || fail "$rec does not record $p ($h)"
 done
-[ "$(grep -c . "$rec")" -ge 5 ] || fail "$rec records fewer than 5 entries"
+[ "$(grep -c . "$rec")" -ge 6 ] || fail "$rec records fewer than 6 entries"
 # Refusal: no gpg and no LLVM_SRC_SHA256 must fail, never skip verification.
 empty="$(mktemp -d "${TMPDIR:-/tmp}/llvm22-test.XXXXXX")"; trap 'rm -rf "$empty"' EXIT
 if PATH="$empty:/usr/bin:/bin" LLVM_SRC_SHA256= GPG=/nonexistent sh "$HERE/build/fetch-llvm-source.sh" "${MAVERICKS_WORK:-/tmp/mm-build/llvm22}" >/dev/null 2>&1; then

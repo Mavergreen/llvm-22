@@ -38,6 +38,9 @@ for e in jit support; do [ "$(arch_of "$T/b/$e")" = "$ARCH" ] || fail "$e is not
 if [ "$(uname -s)/$(uname -m)" != "Darwin/$ARCH" ]; then echo "PASS: native-consumer ($ARCH: configured and linked; NOT RUN on this host)"; exit 0; fi
 out="$("$T/b/jit")" || fail "jit exited $?"; [ "$out" = 42 ] || fail "jit printed '$out', not 42"
 out="$("$T/b/support")" || fail "support exited $?"; [ "$out" = 64 ] || fail "support printed '$out', not 64 (BLAKE3 of abc)"
+# Upstream gives this triple the running macOS's version (patches/0014): on 10.9 only the exact name shows it.
+"$P/bin/llc" --version > "$T/llc.version" || fail "llc --version exited $?"
+grep -qx ' *Default target: x86_64-apple-macos10\.9' "$T/llc.version" || fail "llc's default target is not x86_64-apple-macos10.9: $(grep 'Default target' "$T/llc.version")"
 printf 'define i32 @f() {\n  ret i32 1\n}\n' > "$T/f.ll"
 "$P/bin/llc" -filetype=obj "$T/f.ll" -o "$T/f.o" || fail "llc exited $?"
 [ "$(arch_of "$T/f.o")" = x86_64 ] || fail "llc with no triple did not make x86_64"

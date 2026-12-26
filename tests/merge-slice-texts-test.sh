@@ -54,5 +54,8 @@ fresh; ed "$T/a/$E" 's/"CXX"/"C"/';                        refused "another targ
 fresh; ed "$T/a/$E" 's/"C;CXX"/"C;CXX;OBJC"/';             refused 'other LLVMSupport languages' OBJC
 fresh; ed "$T/a/$E" 's/"C;CXX"/"ASM;C;CXX"/';              refused 'exports that do not differ' 'LLVMSupport does not differ'
 fresh; rm -rf "$T/a"; cp -R "$T/x" "$T/a";                 refused 'the same slice twice' 'does not differ'
+fresh; ed "$T/a/$H" 's/^#define LLVM_NATIVE_ARCH .*/#define LLVM_NATIVE_ARCH Sparc/'; refused 'another native arch' "own value"
+fresh; ed "$T/a/$H" 's/"arm64-apple-macos11"/"arm64-apple-darwin24.6.0"/'; refused "the build host's triple in the header" "own value"
+fresh; ed "$T/a/$C" 's/"arm64-apple-macos11"/"arm64-apple-darwin24.6.0"/'; refused "the build host's triple in LLVMConfig" "own value"
 fresh; rm "$T/a/$C";                                       refused 'a missing file' 'no lib/cmake/llvm/LLVMConfig.cmake'
-echo "PASS: merge-slice-texts (header per arch, 7 kinds of CMake consumer, 11 refusals)"
+echo "PASS: merge-slice-texts (header per arch, 7 kinds of CMake consumer, 14 refusals)"

@@ -12,15 +12,16 @@ change to it reaches a release. The own upstream is LLVM; an own-upstream bump c
 | LLVM release-signing keys | `keys/llvm-release.asc` | ❌ **untrackable**: LLVM's release-key bundle (https://releases.llvm.org/release-keys.asc) has no version or datasource to compare; refreshed by hand, as clang-22's | not watched; a stale bundle fails `gpg --verify` loudly, never silently |
 | MacOSX10.9 SDK (x86_64), MacOSX11.3 SDK (arm64), Sparkle | `Mavergreen/shipyard@v1` | ✅ github-actions manager | content moves with `@v1` |
 
-Patches (`patches/*.patch`, applied by shipyard's `apply_patches.sh`), byte copies of clang-22's
-(f9c07bc), the five that touch LLVM proper; clang-22 drops them once it builds against llvm22:
+Patches (`patches/*.patch`, applied by shipyard's `apply_patches.sh`). Five are byte copies of clang-22's
+(f9c07bc), those that touch LLVM proper; clang-22 drops them once it builds against llvm22:
 `0001-arm64e-x1-tbd.patch` (ld64.lld and llvm-objdump read macOS 27's SDK stubs; upstream's),
 `0008-llvm-objcopy-macho-refuse-header-overflow.patch` (llvm-install-name-tool refuses load commands that
 outgrow the header pad; ours), `0011-llvm-coro-frame-stable-alloca-sort.patch` (a coroutine frame's
 layout depends on the IR alone, so Linux- and Mac-hosted builds agree; ours),
 `0012-llvm-objcopy-macho-reexport-dylib.patch` (llvm-install-name-tool edits a dylib that re-exports
 another, as libcxx22's `libc++.1.dylib` does; ours), and `0013-llvm-otool-honour-arch.patch` (llvm-otool
--arch reads the slice it names, not the host's; ours).
+-arch reads the slice it names, not the host's; ours). The sixth is llvm22's own:
+`0014-llvm-default-triple-keeps-version.patch` (the default target stays 10.9 on a newer Mac; ours).
 
 Test-only, not shipped and so not in the declared state (a bump releases nothing): the 10.9 acceptance
 job's find_package consumer runs under the family's cmake and shipyard (shipyard's own pins) and ninja
@@ -34,8 +35,10 @@ The pkg and the standalone archive carry x86_64 for 10.9 and arm64 for macOS 11 
 archives included, at the same paths (coordinator ruling, shipyard QUEUE 372). `build/build-darwin.sh` builds each
 slice and `build/merge-slices.sh` merges them.
 
-- `LLVM_DEFAULT_TARGET_TRIPLE` is `x86_64-apple-macos10.9` in both slices, the family's default target: llc, opt
-  and lli read it when no triple is named. `LLVM_HOST_TRIPLE` and `LLVM_NATIVE_*` are each slice's own, because an
+- `LLVM_DEFAULT_TARGET_TRIPLE` is `x86_64-apple-macos10.9` in both slices, the family's default target: llc
+  reads it when no triple is named. Upstream would replace its version with the running macOS's;
+  `patches/0014-llvm-default-triple-keeps-version.patch` keeps 10.9 on every Mac. lli runs code in its own process,
+  so it uses the host's triple. `LLVM_HOST_TRIPLE` and `LLVM_NATIVE_*` are each slice's own, because an
   in-process JIT needs them.
 - Three installed text files differ between the slices, and `build/merge-slice-texts.sh` ships one of each: it fails
   on any difference it does not list, so an LLVM bump cannot add one unnoticed. `LLVMConfig.cmake`'s answers follow
@@ -69,6 +72,8 @@ Linux archive at `/usr/local/mavergreen/libcxx22`, so a Linux runner keeps the d
   `__rseq_size` and `__rseq_offset` at GLIBC_2.35, above the floor. `configure-linux.sh` drops it from the
   distribution and `check-images-linux.sh` fails a tree that carries it. Exit: when the family glibc floor
   (shipyard QUEUE 375) reaches 2.35, or upstream guards `GLIBC_INITS_RSEQ` at run time.
+- `LLVM_DEFAULT_TARGET_TRIPLE` is `x86_64-apple-macos10.9` here too (coordinator ruling, 2026-12-26): llc with no
+  triple named targets 10.9, not Linux. `LLVM_HOST_TRIPLE` stays `x86_64-unknown-linux-gnu`, which JITs use.
 - The darwin payload is the pkg's file for file (`build/check-host-archive.sh`); the subtree holds no Mach-O,
   and nothing outside it is ELF.
 

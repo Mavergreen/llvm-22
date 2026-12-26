@@ -70,7 +70,7 @@ jobs:
           { echo "tag=$t"; echo "publish=$pub"; echo "mode=$mode"; echo "as_main_publish=${as_main_publish:-no}"; } >> "$GITHUB_OUTPUT"
 
   # One slice of the universal llvm22 per job, cross-built on Linux with the pinned clang22, host tablegen first
-  # (build/build-darwin.sh): two `all`-target builds in one job would pass GitHub's 360-minute cap.
+  # (build/build-darwin.sh): two `all`-target builds in one job would take twice as long, nearer the 360-minute cap.
   slice:
     needs: version-check
     runs-on: ubuntu-latest
