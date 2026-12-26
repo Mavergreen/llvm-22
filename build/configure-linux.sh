@@ -26,6 +26,7 @@ done
 components="$(grep -v '^#' "$REPO_ROOT/packaging/distribution-components.txt" | grep . | grep -vx llvm-exegesis | paste -sd ';' -)"
 maps=
 for d in "$SRC=/llvm22-src" "$BLD=/llvm22-build"; do maps="$maps -ffile-prefix-map=$d"; done
+# LLVM_DEFAULT_TARGET_TRIPLE is the family's default target on every host (coordinator, QUEUE 372).
 base="--no-default-config -mcx16$maps"
 cxx="$base -nostdinc++ -isystem $LX/include/$T/c++/v1 -isystem $LX/include/c++/v1"
 link="-fuse-ld=lld --ld-path=$CL/bin/ld.lld -rtlib=libgcc --unwindlib=libgcc -nostdlib++ $LXL/libc++.so.1 $LXL/libc++abi.so.1 -pthread"
@@ -38,7 +39,7 @@ shipyard-cmake -G Ninja -S "$SRC/llvm" -B "$BLD" \
   "-DCMAKE_C_FLAGS=$base" "-DCMAKE_CXX_FLAGS=$cxx" "-DCMAKE_ASM_FLAGS=$base" \
   "-DCMAKE_EXE_LINKER_FLAGS=$link" "-DCMAKE_SHARED_LINKER_FLAGS=$link" "-DCMAKE_MODULE_LINKER_FLAGS=$link" \
   "-DCMAKE_INSTALL_RPATH=$rpath" "-DCMAKE_BUILD_RPATH=$LXL" \
-  -DLLVM_HOST_TRIPLE=$T -DLLVM_DEFAULT_TARGET_TRIPLE=$T \
+  -DLLVM_HOST_TRIPLE=$T -DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-apple-macos10.9 \
   -DLLVM_TARGETS_TO_BUILD=all -DLLVM_ENABLE_ASSERTIONS=OFF \
   -DLLVM_BUILD_LLVM_DYLIB=ON -DLLVM_LINK_LLVM_DYLIB=ON -DLLVM_INSTALL_UTILS=ON \
   "-DLLVM_DISTRIBUTION_COMPONENTS=$components" \

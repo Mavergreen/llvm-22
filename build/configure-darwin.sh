@@ -19,7 +19,7 @@
 #            - CMAKE_INSTALL_RPATH is set, so upstream's llvm_setup_rpath adds no absolute
 #              LLVM_LIBRARY_DIR and every image carries exactly LLVM22_RPATHS;
 #            - LLVM_DEFAULT_TARGET_TRIPLE is 10.9 x86_64 in both slices, the family's default target
-#              (coordinator, QUEUE 372): llc, opt and lli read it when no triple is named;
+#              (coordinator, QUEUE 372): llc reads it when no triple is named (patches/0014 keeps its 10.9);
 #            - arm64 takes --no-default-config and clang22's own libc++ headers: the default config's
 #              Recaulk, portable-ld and libc++ are for x86_64 alone;
 #            - LD64_EXECUTABLE is pinned, so a Mac configure never asks xcrun for the CLT's ld.

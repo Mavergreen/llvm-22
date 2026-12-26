@@ -9,7 +9,8 @@
 #            - lib/cmake/llvm/LLVMExports-release.cmake: LLVMSupport's link languages are x86_64's, whose
 #              BLAKE3 has assembly.
 #          LLVM_DEFAULT_TARGET_TRIPLE is not here: both slices are configured with the same one.
-#          Exit 1, writing nothing, when the slices differ in any other line, or do not differ in one of these:
+#          Exit 1, writing nothing, when the slices differ in any other line, do not differ in one of these, or
+#          differ by anything but x86_64-apple-macos10.9 for arm64-apple-macos11 and X86 for AArch64:
 #          an LLVM bump that adds a difference, or a slice built for the wrong arch, must stop the merge.
 set -eu
 [ $# -eq 3 ] || { echo 'usage: merge-slice-texts.sh X86_64_PREFIX ARM64_PREFIX OUTDIR' >&2; exit 2; }
@@ -37,6 +38,11 @@ merge() {
         die("line " NR " differs and is not expected to:\n  x86_64: " $0 "\n  arm64:  " a)
       if (kind == "exports" && ($0 != "  IMPORTED_LINK_INTERFACE_LANGUAGES_RELEASE \"ASM;C;CXX\"" || a != "  IMPORTED_LINK_INTERFACE_LANGUAGES_RELEASE \"C;CXX\""))
         die("line " NR " differs and is not expected to:\n  x86_64: " $0 "\n  arm64:  " a)
+      if (kind != "exports") {
+        arm = $0; n1 = gsub(/"x86_64-apple-macos10\.9"/, "\"arm64-apple-macos11\"", arm); n2 = gsub(/X86/, "AArch64", arm)
+        if (n1 + n2 != 1 || (k == "LLVM_HOST_TRIPLE") != n1 || arm != a)
+          die("line " NR " does not hold each slice\047s own value:\n  x86_64: " $0 "\n  arm64:  " a)
+      }
       seen[k] = 1
       if (kind == "h") print "#if defined(__aarch64__)\n" a "\n#else\n" $0 "\n#endif"
       else if (kind == "exports") print

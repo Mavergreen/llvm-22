@@ -1,0 +1,25 @@
+Mavergreen's own, not yet upstream: a built-in default target triple that names an OS version is used as
+it is.
+
+Why: on every Unix host sys::getDefaultTargetTriple replaces a "-macosN" or "-darwinN" in
+LLVM_DEFAULT_TARGET_TRIPLE with "-darwin" and the release uname(3) gives. An LLVM configured to target
+x86_64-apple-macos10.9 by default therefore targets the macOS it runs on: llc with no triple named, on
+macOS 26, makes objects for macOS 26. A triple with no version still takes the host's.
+sys::getProcessTriple, which in-process JITs use, is unchanged.
+
+diff --git a/llvm/lib/TargetParser/Unix/Host.inc b/llvm/lib/TargetParser/Unix/Host.inc
+--- a/llvm/lib/TargetParser/Unix/Host.inc
++++ b/llvm/lib/TargetParser/Unix/Host.inc
+@@ -93,8 +93,10 @@
+ }
+ 
+ std::string sys::getDefaultTargetTriple() {
+-  std::string TargetTripleString =
+-      updateTripleOSVersion(LLVM_DEFAULT_TARGET_TRIPLE);
++  std::string TargetTripleString = LLVM_DEFAULT_TARGET_TRIPLE;
++  Triple DefaultTriple(TargetTripleString);
++  if (!DefaultTriple.isOSDarwin() || !DefaultTriple.getOSMajorVersion())
++    TargetTripleString = updateTripleOSVersion(TargetTripleString);
+ 
+   // Override the default target with an environment variable named by
+   // LLVM_TARGET_TRIPLE_ENV.
