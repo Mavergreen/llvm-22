@@ -1,8 +1,10 @@
 #!/bin/sh
 # platform: host-agnostic -- the image checks; --repros and --relocate run the images, on macOS only
-#   usage: build/check-images.sh PREFIX [LIBCXX_DIR] [--repros] [--relocate]
+#   usage: build/check-images.sh PREFIX [LIBCXX_DIR] [--archs "ARCH ..."] [--slimmed] [--repros] [--relocate]
 #          The llvm22 image gate. Over every Mach-O image under PREFIX (executables and dylibs; static
-#          archives are not images; PREFIX/deps, the archive's bundled libcxx22, is not llvm22's), each finding one line naming the image, exit 1 on any:
+#          archives are not images; PREFIX/deps, the archive's bundled libcxx22, is not llvm22's), each finding one line naming the image and slice, exit 1 on any:
+#            - its slices are not exactly --archs (default "x86_64 arm64"); the rest is asked of each slice.
+#              --slimmed: PREFIX is installed on an x86_64 Mac, where `mavergreen slim` leaves bin/ x86_64 alone;
 #            - it defines __ZGVZNSt3__116generic_categoryEvE6helper, the guard of libc++'s generic_category
 #              singleton: a private libc++ got in, and an error_code made in one image never equals an errc
 #              made in another (spec, "Dylib variant ... BROKEN"; the ENOENT bug);
@@ -23,39 +25,61 @@
 set -eu
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 REPO_ROOT="$HERE"; . "$HERE/build/versions.sh" >/dev/null
-[ $# -ge 1 ] || { echo 'usage: check-images.sh PREFIX [LIBCXX_DIR] [--repros] [--relocate]' >&2; exit 2; }
+[ $# -ge 1 ] || { echo 'usage: check-images.sh PREFIX [LIBCXX_DIR] [--archs "ARCH ..."] [--slimmed] [--repros] [--relocate]' >&2; exit 2; }
 P="$(cd "$1" && pwd)"; shift
-LX=; repros=; relocate=
-for a in "$@"; do case "$a" in --repros) repros=1 ;; --relocate) relocate=1 ;; -*) echo "check-images: unknown $a" >&2; exit 2 ;; *) LX="$a" ;; esac; done
+LX=; repros=; relocate=; archs='x86_64 arm64'; slimmed=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --repros) repros=1 ;;
+    --relocate) relocate=1 ;;
+    --slimmed) slimmed=1 ;;
+    --archs) [ $# -ge 2 ] || { echo 'check-images: --archs needs a list' >&2; exit 2; }; archs="$2"; shift ;;
+    -*) echo "check-images: unknown $1" >&2; exit 2 ;;
+    *) LX="$1" ;;
+  esac
+  shift
+done
 CL="${CLANG22:-$(sh "$SHIPYARD_SCRIPTS/fetch_clang22.sh" "$CLANG22_PIN")}"
-O="$CL/bin/llvm-otool"; N="$CL/bin/llvm-nm"
+O="$CL/bin/llvm-otool"; N="$CL/bin/llvm-nm"; LP="$CL/bin/llvm-lipo"
 GUARD=__ZGVZNSt3__116generic_categoryEvE6helper
 bad=0; n=0
 say() { echo "check-images: $*"; bad=$((bad+1)); }
 want_rpaths="$(printf '%s\n' "$LLVM22_RPATHS" | tr ';' '\n')"
-imgs="$(mktemp "${TMPDIR:-/tmp}/llvm22-test.XXXXXX")"; trap 'rm -f "$imgs"' EXIT
-find "$P" -path "$P/deps" -prune -o -type f -exec file {} + | grep -E 'Mach-O 64-bit (x86_64 )?(executable|dynamically linked shared library)' | cut -d: -f1 | sort >"$imgs"
+imgs="$(mktemp "${TMPDIR:-/tmp}/llvm22-test.XXXXXX")"; trap 'rm -f "$imgs"*' EXIT
+# file(1) on 10.9 adds a "(for architecture ...)" line per slice of a fat file; static archives are fat Mach-O too.
+find "$P" -path "$P/deps" -prune -o -type f ! -name '*.a' -exec file {} + | grep 'Mach-O' | grep -v '(for architecture ' | cut -d: -f1 | sort >"$imgs"
+sorted() { printf '%s\n' $1 | sort | tr '\n' ' '; }
 while IFS= read -r f; do
   n=$((n+1)); r="${f#"$P"/}"
-  if "$N" -m "$f" 2>/dev/null | grep -v '(undefined)' | grep -q "$GUARD"; then say "$r defines $GUARD (a private libc++)"; fi
-  loads="$("$O" -L "$f" | tail -n +2 | sed 's/^[[:space:]]*//; s/ (compatibility.*//')"
-  case "$(file "$f")" in *shared\ library*) id="$(printf '%s\n' "$loads" | head -1)"; loads="$(printf '%s\n' "$loads" | tail -n +2)"
-    case "$id" in @rpath/*) : ;; *) say "$r has install name $id, not @rpath/" ;; esac ;; esac
-  printf '%s\n' "$loads" | grep -qx '/usr/lib/libc++.1.dylib' && say "$r names /usr/lib/libc++.1.dylib"
-  printf '%s\n' "$loads" | grep -qx '@rpath/libc++.1.dylib' || say "$r does not load @rpath/libc++.1.dylib"
-  abs="$(printf '%s\n' "$loads" | grep -vE '^(@rpath/|/usr/lib/|/System/)' | grep . || true)"
-  [ -z "$abs" ] || say "$r loads absolute $(printf '%s' "$abs" | tr '\n' ' ')"
-  got="$("$O" -l "$f" | awk '/cmd LC_RPATH/{r=1} r&&/ path /{print $2; r=0}')"
-  [ "$got" = "$want_rpaths" ] || say "$r rpaths [$(printf '%s' "$got" | tr '\n' ' ')] are not [$(printf '%s' "$want_rpaths" | tr '\n' ' ')]"
+  want="$archs"; case "$slimmed$r" in 1bin/*) want=x86_64 ;; esac
+  has="$("$LP" -archs "$f" | sed 's/ *$//')"
+  [ "$(sorted "$has")" = "$(sorted "$want")" ] || say "$r has slices [$has], not [$want]"
+  printf '%s\n' "$f" >>"$imgs.$(printf '%s' "$want" | tr ' ' _)"
+  for arch in $has; do
+    at="$r ($arch)"
+    if "$N" --arch="$arch" -m "$f" 2>/dev/null | grep -v '(undefined)' | grep -q "$GUARD"; then say "$at defines $GUARD (a private libc++)"; fi
+    loads="$("$O" -arch "$arch" -L "$f" | tail -n +2 | sed 's/^[[:space:]]*//; s/ (compatibility.*//')"
+    id="$("$O" -arch "$arch" -D "$f" | tail -n +2)"
+    if [ -n "$id" ]; then loads="$(printf '%s\n' "$loads" | tail -n +2)"
+      case "$id" in @rpath/*) : ;; *) say "$at has install name $id, not @rpath/" ;; esac; fi
+    printf '%s\n' "$loads" | grep -qx '/usr/lib/libc++.1.dylib' && say "$at names /usr/lib/libc++.1.dylib"
+    printf '%s\n' "$loads" | grep -qx '@rpath/libc++.1.dylib' || say "$at does not load @rpath/libc++.1.dylib"
+    abs="$(printf '%s\n' "$loads" | grep -vE '^(@rpath/|/usr/lib/|/System/)' | grep . || true)"
+    [ -z "$abs" ] || say "$at loads absolute $(printf '%s' "$abs" | tr '\n' ' ')"
+    got="$("$O" -arch "$arch" -l "$f" | awk '/cmd LC_RPATH/{r=1} r&&/ path /{print $2; r=0}')"
+    [ "$got" = "$want_rpaths" ] || say "$at rpaths [$(printf '%s' "$got" | tr '\n' ' ')] are not [$(printf '%s' "$want_rpaths" | tr '\n' ' ')]"
+  done
 done <"$imgs"
 [ "$n" -gt 0 ] || { echo "check-images: no Mach-O image under $P" >&2; exit 1; }
-if ! (cd "$REPO_ROOT" && OTOOL="$O" NM="$N" LIPO="$CL/bin/llvm-lipo" STRINGS="$CL/bin/llvm-strings" \
-      xargs sh "$SHIPYARD_SCRIPTS/assert_binary_compatible.sh" <"$imgs"); then say "the compat guard refused an image"; fi
+for l in "$imgs".*; do   # one list per set of slices the guard is to require
+  if ! (cd "$REPO_ROOT" && MAVERICKS_ALLOW_ARCHS="$(printf '%s' "${l##*.}" | sed 's/_arm64/ arm64/')" OTOOL="$O" NM="$N" LIPO="$LP" STRINGS="$CL/bin/llvm-strings" \
+        xargs sh "$SHIPYARD_SCRIPTS/assert_binary_compatible.sh" <"$l"); then say "the compat guard refused an image"; fi
+done
 
 if [ -n "$repros$relocate" ]; then
   [ -n "$LX" ] || { echo 'check-images: --repros and --relocate need LIBCXX_DIR' >&2; exit 2; }
   [ "$(uname -s)" = Darwin ] || { echo 'check-images: --repros and --relocate run the images: macOS only' >&2; exit 2; }
-  T="$(mktemp -d "${TMPDIR:-/tmp}/llvm22-test.XXXXXX")"; trap 'rm -f "$imgs"; rm -rf "$T"' EXIT
+  T="$(mktemp -d "${TMPDIR:-/tmp}/llvm22-test.XXXXXX")"; trap 'rm -f "$imgs"*; rm -rf "$T"' EXIT
   cp -R "$P" "$T/llvm22"; cp -R "$LX" "$T/libcxx22"; B="$T/llvm22/bin"
   if [ -n "$relocate" ]; then
     v="$("$B/llvm-config" --version 2>&1)" || true

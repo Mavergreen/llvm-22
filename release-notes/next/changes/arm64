@@ -1,0 +1,1 @@
+Now universal: the programs and libraries also run on Apple Silicon, on macOS 11 and later (tested on macOS 26 only). The standalone archive is now named macos-universal.

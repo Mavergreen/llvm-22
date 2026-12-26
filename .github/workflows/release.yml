@@ -1,6 +1,6 @@
 name: release
 
-# llvm22: LLVM 22 for Mac OS X 10.9 x86_64 (libLLVM.dylib on libcxx22's libc++.1.dylib), versioned
+# llvm22: LLVM 22 for Mac OS X 10.9 x86_64 and macOS 11 arm64, universal (libLLVM.dylib on libcxx22's libc++.1.dylib), versioned
 # <upstream>-mavericks.N. A push to main publishes when release-decision.sh says the declared state or this
 # repo's own code moved since the last release. Archive-first: the standalone archive is built, the pkg derived.
 # The Linux host archive is the pkg's prefix plus a Linux-host LLVM under x86_64-unknown-linux-gnu/
@@ -14,6 +14,10 @@ on:
     inputs:
       local_release:
         description: "Publish a packaging-only .N+1 even though this declared state is released"
+        type: boolean
+        default: false
+      reconcile:
+        description: "Set by the nightly reconcile backstop or a retry; decided like a push (release-decision.sh)"
         type: boolean
         default: false
 
@@ -65,11 +69,40 @@ jobs:
           fi
           { echo "tag=$t"; echo "publish=$pub"; echo "mode=$mode"; echo "as_main_publish=${as_main_publish:-no}"; } >> "$GITHUB_OUTPUT"
 
-  # Linux-hosted cross build with the pinned Linux clang22, host tablegen first (build/build-darwin.sh).
-  build:
+  # One slice of the universal llvm22 per job, cross-built on Linux with the pinned clang22, host tablegen first
+  # (build/build-darwin.sh): two `all`-target builds in one job would pass GitHub's 360-minute cap.
+  slice:
     needs: version-check
     runs-on: ubuntu-latest
-    timeout-minutes: 355   # under GitHub's 360-minute cap; phase 0b measured 4,597 s wall at -j8 on 10.9
+    timeout-minutes: 355   # under GitHub's 360-minute cap; the x86_64 slice took 110 minutes, 2026-12-25
+    strategy:
+      matrix:
+        arch: [x86_64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Install mavericks-shipyard
+        uses: Mavergreen/shipyard/.github/actions/install@v1
+      - name: Prerequisites (cpio for pkg payloads, gpg for the LLVM signature, ninja)
+        run: |
+          for t in cpio gpg ninja; do command -v "$t" >/dev/null || need="${need:-} $t"; done
+          [ -z "${need:-}" ] || { sudo apt-get update -qq && sudo apt-get install -y -qq cpio gnupg ninja-build; }
+      - name: Build the ${{ matrix.arch }} slice
+        run: |
+          set -eu
+          stage="$(sh build/build-darwin.sh "${{ matrix.arch }}" | tail -1)"
+          tar -C "$stage" -czf "$RUNNER_TEMP/slice-${{ matrix.arch }}.tar.gz" .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: llvm22-slice-${{ matrix.arch }}
+          path: ${{ runner.temp }}/slice-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+  # The slices merged into one prefix and gated (build/merge-slices.sh), then tested and packaged.
+  build:
+    needs: [version-check, slice]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     outputs:
       ver: ${{ steps.ver.outputs.ver }}
       publish: ${{ steps.ver.outputs.publish }}
@@ -97,12 +130,20 @@ jobs:
         run: |
           printf '%s\n' "$ver" > VERSION
           { echo "ver=$ver"; echo "publish=$pub"; } >> "$GITHUB_OUTPUT"
-      - name: Build llvm22 (gated by build/check-images.sh)
+      - uses: actions/download-artifact@v8
+        with: { pattern: llvm22-slice-*, path: "${{ runner.temp }}/slices", merge-multiple: true }
+      - name: Merge the slices (gated by build/check-images.sh)
         run: |
           set -eu
-          stage="$(sh build/build-darwin.sh | tail -1)"
+          for a in x86_64 arm64; do mkdir -p "$RUNNER_TEMP/$a"; tar -C "$RUNNER_TEMP/$a" -xzf "$RUNNER_TEMP/slices/slice-$a.tar.gz"; done
+          stage="$(sh build/merge-slices.sh "$RUNNER_TEMP/x86_64" "$RUNNER_TEMP/arm64" "$RUNNER_TEMP/universal/llvm22" | tail -1)"
+          lx="$RUNNER_TEMP/libcxx22"
+          sh "$SHIPYARD_SCRIPTS/fetch_product_pkg.sh" libcxx22 "$(tr -d '[:space:]' < components/libcxx22/version)" "$lx"
           echo "STAGE=$stage" >> "$GITHUB_ENV"
-          echo "LIBCXX=/tmp/mm-build/llvm22/libcxx22" >> "$GITHUB_ENV"
+          echo "LIBCXX=$lx" >> "$GITHUB_ENV"
+      - name: A native consumer configures and links for each arch
+        run: |
+          for a in x86_64 arm64; do sh tests/native-consumer-test.sh "$STAGE" "$LIBCXX" "$a"; done
       - name: Run the repo's tests
         run: sh "$SHIPYARD_SCRIPTS/run-repo-tests.sh"
       - name: Build the updater with clang22
@@ -112,7 +153,7 @@ jobs:
           set -eu
           app="$(sh "$SHIPYARD_SCRIPTS/build_updater.sh" --product llvm22 --display-name "LLVM 22 for Mavericks" \
             --confirm-title "LLVM 22 for Mavericks updated" --confirm-body "The next build uses the new LLVM." \
-            --pubkey updater/ed25519_key.pub --version "$VER" --clang22-pin components/clang22 --arch x86_64 \
+            --pubkey updater/ed25519_key.pub --version "$VER" --clang22-pin components/clang22 --arch x86_64 --arch arm64 \
             --generic-icon --out-dir "$RUNNER_TEMP/updater")"
           echo "UPDATER=$app" >> "$GITHUB_ENV"
       - name: Package archive-first (the archive, then the pkg derived from it)
@@ -276,10 +317,39 @@ jobs:
               if [ -L "$l" ]; then case "$(readlink "$l")" in *llvm22/*) echo "llvm22 linked $l into the farm"; exit 1 ;; esac; fi
             done
             export SHIPYARD_SCRIPTS="$PWD/.shipyard-scripts" CLANG22=/usr/local/mavergreen/clang22
-            sh build/check-images.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22 --repros --relocate
+            sh build/check-images.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22 --slimmed --repros --relocate
             TC="$CLANG22" OTOOL=/usr/local/mavergreen/llvm22/bin/llvm-otool sh tests/otool-arch-test.sh
             export PATH="/usr/local/mavergreen/bin:$PATH"  # shipyard-cmake and ninja: a step is not a login shell
             sh tests/find-package-test.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22
+            sh tests/native-consumer-test.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22 x86_64
+
+  # The arm64 slice on Apple Silicon, from this run's own pkg: the image gate's repros, and a consumer that JITs. It
+  # runs on a PR whose merge would publish too, so a green PR means a merge that publishes. clang22's arm64 build
+  # (fetch_clang22.sh) compiles the consumer.
+  modern-smoke:
+    needs: [version-check, build, collect]
+    if: needs.build.outputs.publish == 'yes' || needs.build.outputs.as_main_publish == 'yes'
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: llvm22, path: dist }
+      - name: The libcxx22 this llvm22 pins
+        id: requires
+        run: echo "products=libcxx22@$(tr -d '[:space:]' < components/libcxx22/version)" >> "$GITHUB_OUTPUT"
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+        with: { products: "${{ steps.requires.outputs.products }}" }
+      - name: Install the pkg and run its arm64 slice
+        run: |
+          set -eu
+          [ "$(uname -m)" = arm64 ] && [ "$(arch)" = arm64 ] || { echo "::error::this runner is not running arm64 natively"; exit 1; }
+          set -- dist/llvm22-*.pkg; [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "::error::expected one llvm22 .pkg, found: $*"; exit 1; }
+          sudo installer -pkg "$1" -target /
+          /usr/local/bin/mavergreen check
+          sh build/check-images.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22 --repros --relocate
+          sh tests/native-consumer-test.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22 arm64
 
   # The Linux host archive on its host (fleet's on-host-acceptance): shipyard's ubuntu-base guest, with
   # libcxx22's Linux archive at /opt/mavergreen/libcxx22, where install-products lays it beside llvm22.
@@ -320,7 +390,7 @@ jobs:
       SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
 
   publish:
-    needs: [version-check, build, collect, scan, on-mavericks, on-host]
+    needs: [version-check, build, collect, scan, on-mavericks, on-host, modern-smoke]
     if: needs.build.outputs.publish == 'yes'
     permissions:
       contents: write
@@ -331,10 +401,18 @@ jobs:
       product: llvm22
       release-mode: ${{ needs.version-check.outputs.mode }}
 
+  # modern-smoke gates publish on a scarce macOS runner: when none took it, the release is retried once.
+  retry:
+    needs: [version-check, publish]
+    if: always() && (needs.publish.result == 'failure' || (needs.publish.result == 'skipped' && needs.version-check.outputs.publish == 'yes'))
+    permissions: { contents: read, actions: write }
+    uses: Mavergreen/shipyard/.github/workflows/retry-release.yml@v1
+    with: { version: "${{ needs.version-check.outputs.tag }}", publish-result: "${{ needs.publish.result }}", publishing: "${{ needs.version-check.outputs.publish }}" }
+
   required:
     name: required (release)
     if: always()
-    needs: [version-check, build, build-linux, collect, on-mavericks, on-host, scan, publish]
+    needs: [version-check, slice, build, build-linux, collect, on-mavericks, on-host, modern-smoke, scan, publish, retry]
     runs-on: ubuntu-latest
     steps:
       - uses: Mavergreen/shipyard/.github/actions/required-gate@v1

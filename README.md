@@ -6,7 +6,8 @@ links [libcxx22](https://github.com/Mavergreen/clang-22)'s `libc++.1.dylib`, so 
 process across image boundaries.
 
 Installs at `/usr/local/mavergreen/llvm22` and requires libcxx22. clang-22, zig and remill build
-against it. A standalone archive, `llvm22-VERSION-macos-x86_64.tar.gz`, carries libcxx22 in `deps/` and
+against it. A standalone archive, `llvm22-VERSION-macos-universal.tar.gz`, carries libcxx22 in `deps/` and
 runs from wherever it is unpacked.
 
-Build: `sh build/build-darwin.sh` (Linux or 10.9; see `build/versions.sh` for the pins).
+Build: `sh build/build-darwin.sh x86_64` (Linux or 10.9) and `sh build/build-darwin.sh arm64` (Linux), then
+`sh build/merge-slices.sh` for the universal prefix; see `build/versions.sh` for the pins.
