@@ -1,12 +1,17 @@
 #!/bin/sh
 # platform: host-agnostic -- Linux cross-builds for 10.9 with host tablegen tools; 10.9 builds natively
-#   usage: configure-darwin.sh ARCH SOURCE BUILD CLANG22 LIBCXX22 SDK [HOST_TOOLS]
+#   usage: configure-darwin.sh ARCH SOURCE BUILD CLANG22 LIBCXX22 [HOST_TOOLS]
 #          Configures llvm22's ARCH slice, x86_64 for Mac OS X 10.9 or arm64 for macOS 11: `all` targets,
 #          libLLVM.dylib with every tool linked
 #          to it, Release with assertions off and no debug info. CLANG22 is a clang22 prefix; LIBCXX22 is
-#          libcxx22's prefix (its lib/libc++.1.dylib is linked by full path); SDK ARCH's pinned SDK.
+#          libcxx22's prefix (its lib/libc++.1.dylib is linked by full path).
 #          HOST_TOOLS, a directory with llvm-tblgen and llvm-min-tblgen built for the build host, is
 #          required off a Mac (clang-22's configure-darwin-host.sh passes it the same way).
+#          shipyard's MavericksToolchain.cmake gives the pinned SDK, the floor and, off a Mac, the system name
+#          and processor, and names in the configure's output anything found on the build host itself. The
+#          compilers and binutils are still named here: for any of C, C++, Objective-C and Objective-C++
+#          left unnamed the toolchain file fetches shipyard's own clang22 pin and takes nm and strip from it; it
+#          sets no binutils on a Mac, and never libtool or lipo.
 #          Recipe and reasons: the spec's "Rulings after the dylib measurement". In short:
 #            - --ld-path=ld64.lld bypasses clang22's portable-ld, which would give each image a hidden,
 #              private libc++ (the ENOENT bug); libcxx22's libc++.1.dylib is named by full path, never
@@ -21,14 +26,14 @@
 #          No workaround for clang22's Recaulk archives under libLLVM.dylib's -all_load: a clang22 whose
 #          Recaulk fails that link must fail this build (spec, "Dylib build depends on a Recaulk fix").
 set -eu
-[ $# -ge 6 ] || { echo 'usage: configure-darwin.sh ARCH SOURCE BUILD CLANG22 LIBCXX22 SDK [HOST_TOOLS]' >&2; exit 2; }
+[ $# -ge 5 ] || { echo 'usage: configure-darwin.sh ARCH SOURCE BUILD CLANG22 LIBCXX22 [HOST_TOOLS]' >&2; exit 2; }
 ARCH="$1"; shift
 case "$ARCH" in
-  x86_64) floor=10.9; triple=x86_64-apple-macos10.9 ;;
-  arm64) floor=11.0; triple=arm64-apple-macos11 ;;
+  x86_64) triple=x86_64-apple-macos10.9 ;;
+  arm64) triple=arm64-apple-macos11 ;;
   *) echo "configure-darwin: ARCH is x86_64 or arm64, not '$ARCH'" >&2; exit 2 ;;
 esac
-SRC="$1"; BLD="$2"; CL="$3"; LX="$4"; SDK="$5"; HT="${6:-}"
+SRC="$1"; BLD="$2"; CL="$3"; LX="$4"; HT="${5:-}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$HERE/.." && pwd)"; . "$HERE/versions.sh" >/dev/null
 [ -f "$LX/lib/libc++.1.dylib" ] || { echo "configure-darwin: no libc++.1.dylib under $LX/lib" >&2; exit 1; }
@@ -38,6 +43,8 @@ if [ "$(uname -s)" != Darwin ]; then
   for g in llvm-tblgen llvm-min-tblgen; do [ -x "$HT/$g" ] || { echo "configure-darwin: missing $HT/$g" >&2; exit 1; }; done
   cross=1
 fi
+toolchain="$SHIPYARD_SCRIPTS/../MavericksToolchain.cmake"
+[ -f "$toolchain" ] || { echo "configure-darwin: no $toolchain" >&2; exit 1; }
 components="$(grep -v '^#' "$REPO_ROOT/packaging/distribution-components.txt" | grep . | paste -sd ';' -)"
 link="--ld-path=$CL/bin/ld64.lld $LX/lib/libc++.1.dylib"
 cxx=
@@ -54,12 +61,14 @@ for d in "$SRC=/llvm22-src" "$BLD=/llvm22-build"; do
   case "$d" in /tmp/*) maps="$maps -ffile-prefix-map=/private$d" ;; esac
 done
 set -- \
+  "-DCMAKE_TOOLCHAIN_FILE=$toolchain" "-DCMAKE_OSX_ARCHITECTURES=$ARCH" \
   -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$PREFIX" \
   "-DCMAKE_C_COMPILER=$CL/bin/clang" "-DCMAKE_CXX_COMPILER=$CL/bin/clang++" \
+  "-DCMAKE_OBJC_COMPILER=$CL/bin/clang" "-DCMAKE_OBJCXX_COMPILER=$CL/bin/clang++" \
+  "-DCMAKE_NM=$CL/bin/llvm-nm" "-DCMAKE_STRIP=$CL/bin/llvm-strip" \
   "-DCMAKE_AR=$CL/bin/llvm-ar" "-DCMAKE_RANLIB=$CL/bin/llvm-ranlib" \
   "-DCMAKE_LIBTOOL=$CL/bin/llvm-libtool-darwin" "-DCMAKE_LIPO=$CL/bin/llvm-lipo" \
   "-DCMAKE_INSTALL_NAME_TOOL=$CL/bin/llvm-install-name-tool" \
-  "-DCMAKE_OSX_ARCHITECTURES=$ARCH" "-DCMAKE_OSX_DEPLOYMENT_TARGET=$floor" "-DCMAKE_OSX_SYSROOT=$SDK" \
   "-DCMAKE_C_FLAGS=$maps" "-DCMAKE_CXX_FLAGS=$maps$cxx" \
   "-DCMAKE_EXE_LINKER_FLAGS=$link" "-DCMAKE_SHARED_LINKER_FLAGS=$link" "-DCMAKE_MODULE_LINKER_FLAGS=$link" \
   "-DCMAKE_INSTALL_RPATH=$LLVM22_RPATHS" \
@@ -73,7 +82,6 @@ set -- \
   -DLLVM_ENABLE_TERMINFO=OFF -DLLVM_ENABLE_LIBEDIT=OFF \
   '-DCMAKE_IGNORE_PREFIX_PATH=/opt/pkg;/opt/homebrew;/usr/local;/opt/local;/sw'
 if [ -n "$cross" ]; then
-  set -- "$@" -DCMAKE_SYSTEM_NAME=Darwin "-DCMAKE_SYSTEM_PROCESSOR=$ARCH" \
-    "-DLLVM_HOST_TRIPLE=$triple" "-DLLVM_NATIVE_TOOL_DIR=$HT"
+  set -- "$@" "-DLLVM_HOST_TRIPLE=$triple" "-DLLVM_NATIVE_TOOL_DIR=$HT"
 fi
 exec shipyard-cmake -G Ninja -S "$SRC/llvm" -B "$BLD" "$@"
