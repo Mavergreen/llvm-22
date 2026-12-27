@@ -9,7 +9,8 @@
 #              singleton: a private libc++ got in, and an error_code made in one image never equals an errc
 #              made in another (spec, "Dylib variant ... BROKEN"; the ENOENT bug);
 #            - it names /usr/lib/libc++.1.dylib (a plain -lc++ against the 10.9 SDK resolves there);
-#            - it does not load @rpath/libc++.1.dylib (libcxx22's);
+#            - it uses the C++ library and does not load @rpath/libc++.1.dylib (libcxx22's), or loads that and
+#              uses nothing from it (a C image: llvm-c-test, libRemarks.dylib);
 #            - its LC_RPATHs are not exactly LLVM22_RPATHS, in order (build/versions.sh);
 #            - a dylib's install name does not start @rpath/, or a load is absolute outside /usr/lib and
 #              /System;
@@ -57,13 +58,16 @@ while IFS= read -r f; do
   printf '%s\n' "$f" >>"$imgs.$(printf '%s' "$want" | tr ' ' _)"
   for arch in $has; do
     at="$r ($arch)"
-    if "$N" --arch="$arch" -m "$f" 2>/dev/null | grep -v '(undefined)' | grep -q "$GUARD"; then say "$at defines $GUARD (a private libc++)"; fi
+    "$N" --arch="$arch" -m "$f" >"$imgs-syms" 2>/dev/null || true
+    if grep -v '(undefined)' "$imgs-syms" | grep -q "$GUARD"; then say "$at defines $GUARD (a private libc++)"; fi
     loads="$("$O" -arch "$arch" -L "$f" | tail -n +2 | sed 's/^[[:space:]]*//; s/ (compatibility.*//')"
     id="$("$O" -arch "$arch" -D "$f" | tail -n +2)"
     if [ -n "$id" ]; then loads="$(printf '%s\n' "$loads" | tail -n +2)"
       case "$id" in @rpath/*) : ;; *) say "$at has install name $id, not @rpath/" ;; esac; fi
     printf '%s\n' "$loads" | grep -qx '/usr/lib/libc++.1.dylib' && say "$at names /usr/lib/libc++.1.dylib"
-    printf '%s\n' "$loads" | grep -qx '@rpath/libc++.1.dylib' || say "$at does not load @rpath/libc++.1.dylib"
+    if printf '%s\n' "$loads" | grep -qx '@rpath/libc++.1.dylib'; then
+      grep -q '(from libc++)$' "$imgs-syms" || say "$at loads @rpath/libc++.1.dylib and uses nothing from it"
+    elif grep -q 'St3__1' "$imgs-syms"; then say "$at uses the C++ library and does not load @rpath/libc++.1.dylib"; fi
     abs="$(printf '%s\n' "$loads" | grep -vE '^(@rpath/|/usr/lib/|/System/)' | grep . || true)"
     [ -z "$abs" ] || say "$at loads absolute $(printf '%s' "$abs" | tr '\n' ' ')"
     got="$("$O" -arch "$arch" -l "$f" | awk '/cmd LC_RPATH/{r=1} r&&/ path /{print $2; r=0}')"

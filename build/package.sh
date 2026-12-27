@@ -2,7 +2,7 @@
 # platform: host-agnostic -- shipyard's seams run on Linux, 10.9 or modern macOS
 #   usage: build/package.sh STAGE_PREFIX LIBCXX22 UPDATER_APP VERSION OUTDIR
 #          Archive-first (SKILL "standalone archive"): the standalone archive llvm22-VERSION-macos-universal.tar.gz
-#          is the staged prefix with libcxx22's lib/ bundled at deps/libcxx22 (packaging/llvm22.standalone-bundled);
+#          is the staged prefix with libcxx22's lib/ bundled at deps/libcxx22, its licences beside it (packaging/llvm22.standalone-bundled);
 #          the pkg is derived from it by stage_pkg_from_archive.sh, which drops deps/libcxx22 and requires
 #          libcxx22 at components/libcxx22/version or newer instead. The images are the same bytes in both:
 #          their rpaths reach deps/libcxx22 in the archive and /usr/local/mavergreen/libcxx22 in the pkg.
@@ -19,6 +19,7 @@ w="$(mktemp -d "${TMPDIR:-/tmp}/llvm22-package.XXXXXX")"; trap 'rm -rf "$w"' EXI
 tree="$w/sa/usr/local/mavergreen/llvm22"; mkdir -p "$tree" "$OUT"
 cp -pR "$SP/." "$tree/"
 mkdir -p "$tree/deps/libcxx22"; cp -pR "$LX/lib" "$tree/deps/libcxx22/lib"
+mv "$tree/licenses/libcxx22/"* "$tree/deps/libcxx22/"; rmdir "$tree/licenses/libcxx22"
 A="$OUT/llvm22-$V-macos-universal.tar.gz"
 sh "$SHIPYARD_SCRIPTS/stage_standalone.sh" "$w/sa" llvm22 "$V" universal "$A" >&2
 req="libcxx22>=$LIBCXX22_VERSION"

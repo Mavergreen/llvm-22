@@ -1,0 +1,34 @@
+# Every file of the LLVM source we build from that carries someone else's licence or copyright words, read by
+# build/stage-licenses.sh, which fails on a file missing here and on a line here with no such file. One per line:
+#   PATH COMPONENT      its notice ships in licenses/COMPONENT/
+#   PATH - REASON       nothing to ship, and why
+llvm/cmake/config.guess - configure-time script; not shipped
+llvm/include/llvm-c/blake3.h - LLVM's header, on BLAKE3's public-domain or Apache-2.0 terms; see blake3
+llvm/include/llvm/Support/ConvertUTF.h unicode
+llvm/include/llvm/Support/LICENSE.TXT - LLVM's own, a pointer to LICENSE.TXT; the headers install it
+llvm/include/llvm/Support/MD5.h - Alexander Peslyak's public-domain MD5: no conditions
+llvm/include/llvm/Support/SHA1.h - LLVM's, over public-domain code: no conditions
+llvm/include/llvm/Support/SHA256.h - LLVM's, over public-domain code: no conditions
+llvm/include/llvm/Support/xxhash.h xxhash
+llvm/include/llvm/WindowsDriver/MSVCSetupApi.h - Microsoft's, MIT: compiled into nothing here, and the installed header holds its whole notice
+llvm/lib/Support/BLAKE3/CMakeLists.txt - a build file; the words are about an assembler's banner
+llvm/lib/Support/BLAKE3/LICENSE blake3
+llvm/lib/Support/BLAKE3/blake3.c - names the choice of licences in blake3's LICENSE
+llvm/lib/Support/COPYRIGHT.regex regex
+llvm/lib/Support/ConvertUTF.cpp unicode
+llvm/lib/Support/MD5.cpp - Alexander Peslyak's public-domain MD5: no conditions
+llvm/lib/Support/SHA1.cpp - public domain: no conditions
+llvm/lib/Support/SHA256.cpp - public domain: no conditions
+llvm/lib/Support/UnicodeNameToCodepointGenerated.cpp unicode
+llvm/lib/Support/regcomp.c regex
+llvm/lib/Support/regengine.inc regex
+llvm/lib/Support/regerror.c regex
+llvm/lib/Support/regex2.h regex
+llvm/lib/Support/regex_impl.h regex
+llvm/lib/Support/regexec.c regex
+llvm/lib/Support/regfree.c regex
+llvm/lib/Support/regstrlcpy.c regex
+llvm/lib/Support/regutils.h regex
+llvm/lib/Support/rpmalloc/README.md - rpmalloc is off (LLVM_ENABLE_RPMALLOC)
+llvm/lib/Support/xxhash.cpp xxhash
+llvm/tools/llvm-mt/Opts.td - the words are an option's help text
