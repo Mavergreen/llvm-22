@@ -7,10 +7,12 @@
 #          licenses/libcxx22/ is for the standalone archive alone (package.sh moves it beside the bundled
 #          library). Recaulk's come from packaging/licenses/recaulk/, and its Apple notices out of CLANG22's archives.
 #          Exit 1, and the build stops, when
-#            - a file under the scanned directories has licence words and packaging/licenses/llvm-sources.txt does
-#              not list it, or lists one that has none;
+#            - a file under the scanned directories has licence words other than LLVM's own, and
+#              packaging/licenses/llvm-sources.txt does not list it with the checksum of those lines (of the whole
+#              file, for one named LICENSE or the like), or lists one that has none;
 #            - a component named there is not in NOTICE;
-#            - CLANG22's Recaulk has a MacPorts member with no notice here (packaging/licenses/update-recaulk.sh).
+#            - CLANG22's Recaulk has a MacPorts member with no notice here (packaging/licenses/update-recaulk.sh). A
+#              newer legacy-support with the same members passes: its notices here are as of the commit they name.
 set -eu
 [ $# -eq 3 ] || { echo 'usage: stage-licenses.sh SOURCE CLANG22 PREFIX' >&2; exit 2; }
 SRC="${1%/}"; CL="${2%/}"; P="${3%/}"
@@ -22,23 +24,32 @@ w="$(mktemp -d "${TMPDIR:-/tmp}/llvm22-licenses.XXXXXX")"; trap 'rm -rf "$w"' EX
 # Every directory with code that packaging/distribution-components.txt installs or links in.
 dirs='cmake llvm/cmake llvm/include llvm/lib llvm/tools llvm/utils/FileCheck llvm/utils/TableGen third-party/siphash'
 for d in $dirs; do [ -d "$SRC/$d" ] || die "no $d in $SRC: the scanned directories need another look"; done
+words='copyright|public domain|all rights reserved|permission (to use, copy|is hereby)|redistribution and use|spdx-license-identifier|(licensed|released|distributed) under'
+own='Apache-2\.0 WITH LLVM-exception|distributed under the University of Illinois Open Source'
 (cd "$SRC" && {
-  grep -rlIiE 'copyright|public domain|all rights reserved' $dirs || true
+  grep -rIiE "$words" $dirs | grep -vE "$own" | cut -d: -f1 | sort -u || true
   find $dirs -type f \( -iname 'licen[sc]e*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' \)
-}) | sort -u > "$w/found"
+} | sort -u | while IFS= read -r f; do
+  b="$(basename "$f" | tr '[:upper:]' '[:lower:]')"
+  case "$b" in
+    license*|licence*|copying*|copyright*|notice*) sum="$(cksum < "$f")" ;;
+    *) sum="$(grep -iE "$words" "$f" | grep -vE "$own" | cksum)" ;;
+  esac
+  echo "$f ${sum%% *}"
+done) > "$w/found" || exit 1
 [ -s "$w/found" ] || die "no licence words anywhere in $SRC"
 grep -v '^#' "$L/llvm-sources.txt" | grep . > "$w/table"
-cut -d' ' -f1 "$w/table" | sort > "$w/listed"
+cut -d' ' -f1,2 "$w/table" | sort > "$w/listed"
 new="$(comm -23 "$w/found" "$w/listed")"; gone="$(comm -13 "$w/found" "$w/listed")"
-[ -z "$new" ] || die "licence words in files packaging/licenses/llvm-sources.txt does not list; read each and list it:
+[ -z "$new" ] || die "licence words that packaging/licenses/llvm-sources.txt does not list; read each file, then list its path, checksum and component:
 $new"
-[ -z "$gone" ] || die "packaging/licenses/llvm-sources.txt lists files that are gone or have no licence words:
+[ -z "$gone" ] || die "packaging/licenses/llvm-sources.txt lists files that are gone, or whose licence words are gone or changed:
 $gone"
 
 mkdir -p "$P/licenses"
 cp "$SRC/llvm/LICENSE.TXT" "$P/LICENSE.TXT"
 cp "$HERE/../NOTICE" "$P/NOTICE"
-while read -r f c rest; do
+while read -r f _ c rest; do
   [ -n "$c" ] || die "$f names no component in llvm-sources.txt"
   if [ "$c" = - ]; then [ -n "$rest" ] || die "$f says '-' with no reason in llvm-sources.txt"; continue; fi
   mkdir -p "$P/licenses/$c"; b="${f##*/}"

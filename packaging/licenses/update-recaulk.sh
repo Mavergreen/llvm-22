@@ -14,7 +14,7 @@ mkdir -p "$OUT"
 cp "$1/LICENSE" "$OUT/LICENSE"; cp "$M/LICENSE" "$OUT/LICENSE.macports-legacy-support"
 {
   echo 'The copyright notices of MacPorts legacy-support (https://github.com/macports/macports-legacy-support),'
-  sed -n 's/^DIGEST=\(.*\)/at commit \1, file by file./p' "$1/components/macports-legacy-support/version"
+  sed -n 's/^DIGEST=\(.*\)/as of commit \1, file by file./p' "$1/components/macports-legacy-support/version"
   for f in "$M"/src/*.c "$M"/src/*.h; do
     printf '\n==== src/%s\n' "${f##*/}"
     awk -f "$H/notice-comments.awk" "$f" || echo '(no notice of its own: see LICENSE.macports-legacy-support)'

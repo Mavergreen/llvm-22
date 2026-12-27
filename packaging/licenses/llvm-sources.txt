@@ -1,34 +1,35 @@
 # Every file of the LLVM source we build from that carries someone else's licence or copyright words, read by
-# build/stage-licenses.sh, which fails on a file missing here and on a line here with no such file. One per line:
-#   PATH COMPONENT      its notice ships in licenses/COMPONENT/
-#   PATH - REASON       nothing to ship, and why
-llvm/cmake/config.guess - configure-time script; not shipped
-llvm/include/llvm-c/blake3.h - LLVM's header, on BLAKE3's public-domain or Apache-2.0 terms; see blake3
-llvm/include/llvm/Support/ConvertUTF.h unicode
-llvm/include/llvm/Support/LICENSE.TXT - LLVM's own, a pointer to LICENSE.TXT; the headers install it
-llvm/include/llvm/Support/MD5.h - Alexander Peslyak's public-domain MD5: no conditions
-llvm/include/llvm/Support/SHA1.h - LLVM's, over public-domain code: no conditions
-llvm/include/llvm/Support/SHA256.h - LLVM's, over public-domain code: no conditions
-llvm/include/llvm/Support/xxhash.h xxhash
-llvm/include/llvm/WindowsDriver/MSVCSetupApi.h - Microsoft's, MIT: compiled into nothing here, and the installed header holds its whole notice
-llvm/lib/Support/BLAKE3/CMakeLists.txt - a build file; the words are about an assembler's banner
-llvm/lib/Support/BLAKE3/LICENSE blake3
-llvm/lib/Support/BLAKE3/blake3.c - names the choice of licences in blake3's LICENSE
-llvm/lib/Support/COPYRIGHT.regex regex
-llvm/lib/Support/ConvertUTF.cpp unicode
-llvm/lib/Support/MD5.cpp - Alexander Peslyak's public-domain MD5: no conditions
-llvm/lib/Support/SHA1.cpp - public domain: no conditions
-llvm/lib/Support/SHA256.cpp - public domain: no conditions
-llvm/lib/Support/UnicodeNameToCodepointGenerated.cpp unicode
-llvm/lib/Support/regcomp.c regex
-llvm/lib/Support/regengine.inc regex
-llvm/lib/Support/regerror.c regex
-llvm/lib/Support/regex2.h regex
-llvm/lib/Support/regex_impl.h regex
-llvm/lib/Support/regexec.c regex
-llvm/lib/Support/regfree.c regex
-llvm/lib/Support/regstrlcpy.c regex
-llvm/lib/Support/regutils.h regex
-llvm/lib/Support/rpmalloc/README.md - rpmalloc is off (LLVM_ENABLE_RPMALLOC)
-llvm/lib/Support/xxhash.cpp xxhash
-llvm/tools/llvm-mt/Opts.td - the words are an option's help text
+# build/stage-licenses.sh, which fails on a file missing here, on a line here with no such file, and on a checksum
+# that differs: read the file again, then put the checksum it prints here. One per line:
+#   PATH CKSUM COMPONENT      its notice ships in licenses/COMPONENT/
+#   PATH CKSUM - REASON       nothing to ship, and why
+llvm/cmake/config.guess 1079669385 - configure-time script; not shipped
+llvm/include/llvm-c/blake3.h 3680627044 - LLVM's header, on BLAKE3's public-domain or Apache-2.0 terms; see blake3
+llvm/include/llvm/Support/ConvertUTF.h 2533798930 unicode
+llvm/include/llvm/Support/LICENSE.TXT 2295881448 - LLVM's own, a pointer to LICENSE.TXT; the headers install it
+llvm/include/llvm/Support/MD5.h 3845586087 - Alexander Peslyak's public-domain MD5: no conditions
+llvm/include/llvm/Support/SHA1.h 266351834 - LLVM's, over public-domain code: no conditions
+llvm/include/llvm/Support/SHA256.h 250585398 - LLVM's, over public-domain code: no conditions
+llvm/include/llvm/Support/xxhash.h 47440225 xxhash
+llvm/include/llvm/WindowsDriver/MSVCSetupApi.h 415419197 - Microsoft's, MIT: compiled into nothing here, and the installed header holds its whole notice
+llvm/lib/Support/BLAKE3/CMakeLists.txt 913466345 - a build file; the words are about an assembler's banner
+llvm/lib/Support/BLAKE3/LICENSE 1561979315 blake3
+llvm/lib/Support/BLAKE3/blake3.c 3680627044 - names the choice of licences in blake3's LICENSE
+llvm/lib/Support/COPYRIGHT.regex 792164434 regex
+llvm/lib/Support/ConvertUTF.cpp 2533798930 unicode
+llvm/lib/Support/MD5.cpp 906505467 - Alexander Peslyak's public-domain MD5: no conditions
+llvm/lib/Support/SHA1.cpp 266351834 - public domain: no conditions
+llvm/lib/Support/SHA256.cpp 250585398 - public domain: no conditions
+llvm/lib/Support/UnicodeNameToCodepointGenerated.cpp 894562409 unicode
+llvm/lib/Support/regcomp.c 2268121191 regex
+llvm/lib/Support/regengine.inc 2268121191 regex
+llvm/lib/Support/regerror.c 2268121191 regex
+llvm/lib/Support/regex2.h 2268121191 regex
+llvm/lib/Support/regex_impl.h 3471090919 regex
+llvm/lib/Support/regexec.c 2268121191 regex
+llvm/lib/Support/regfree.c 2268121191 regex
+llvm/lib/Support/regstrlcpy.c 2725432685 regex
+llvm/lib/Support/regutils.h 2268121191 regex
+llvm/lib/Support/rpmalloc/README.md 1542837927 - rpmalloc is off (LLVM_ENABLE_RPMALLOC)
+llvm/lib/Support/xxhash.cpp 2118636204 xxhash
+llvm/tools/llvm-mt/Opts.td 3842806020 - the words are an option's help text

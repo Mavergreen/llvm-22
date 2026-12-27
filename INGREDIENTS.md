@@ -87,11 +87,14 @@ names; `build/stage-licenses.sh` lays them down in each slice. The standalone ar
 `deps/libcxx22/`.
 
 - LLVM's third-party texts come out of the source being built. `packaging/licenses/llvm-sources.txt` lists every
-  file there with licence words and says what ships for it; a bump that adds or drops one stops the build until
-  somebody reads it.
+  file there with licence words, with a checksum of them, and says what ships for it; a bump that adds, drops or
+  changes one stops the build until somebody reads it.
 - clang22 links parts of Recaulk into the x86_64 slice, and ships none of its notices, nor does Recaulk ship its
   MacPorts members' own. `packaging/licenses/recaulk/` holds them here, and a clang22 whose Recaulk has a MacPorts
-  member not in it stops the build. Exit: when clang22 ships those notices, copy them from it.
+  member not in it stops the build; a MacPorts bump that only edits a notice does not. Exit: when clang22 ships those notices, copy them from it.
+- Sparkle's licence (`packaging/licenses/sparkle/`, from the 1.27.3 release shipyard pins) is in the pkg alone, which
+  has the updater. Exit: when shipyard's updater carries it.
+- libcxx22's own third-party code (Ryu, for one) is libcxx22's to list; `NOTICE` only names it.
 
 ## Declared state
 

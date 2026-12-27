@@ -29,6 +29,8 @@ sh "$SHIPYARD_SCRIPTS/stage_pkg_from_archive.sh" --repo "$REPO_ROOT" --requires 
 # --exclude bin/: clang22 owns the LLVM tool names in /usr/local/mavergreen/bin, so llvm22 links none of
 # its tools there. Revisit when clang-22 consumes llvm22 and drops its own LLVM tools: llvm22 then exports them.
 # --slim-host names the programs alone: consumers link lib/libLLVM.dylib and the archives, so those keep both slices.
+# The pkg alone has the updater, and so Sparkle; shipyard's updater carries no licence for it. Exit: when it does.
+mkdir -p "$ROOT$PREFIX/licenses/sparkle"; cp "$REPO_ROOT/packaging/licenses/sparkle/LICENSE" "$ROOT$PREFIX/licenses/sparkle/"
 sh "$SHIPYARD_SCRIPTS/stage_product.sh" --stage "$ROOT" --product llvm22 --name "LLVM 22 for Mavericks" --exclude bin/ --slim-host 'bin/*' \
   --version "$V" --line 22 --requires "$req" --scripts-out "$w/scripts" --updater-app "$APP" >&2
 sh "$SHIPYARD_SCRIPTS/build_component_pkg.sh" --root "$ROOT" --identifier dev.mavergreen.llvm.llvm22 \

@@ -20,11 +20,13 @@ pl="$(sh "$R" plist "$P" product requires:0 exports-exclude:0)" || fail "pkg_rea
 printf '%s\n' "$pl" | grep -qx 'llvm22' || fail "the manifest's product is not llvm22: $pl"
 printf '%s\n' "$pl" | grep -qxF "libcxx22>=$LIBCXX22_VERSION" || fail "the manifest does not require libcxx22>=$LIBCXX22_VERSION: $pl"
 printf '%s\n' "$pl" | grep -qx 'bin/' || fail "the manifest does not keep bin/ out of the link farm (clang22 owns those names): $pl"
-for f in LICENSE.TXT NOTICE licenses/recaulk/NOTICE.apple; do
-  printf '%s\n' "$list" | grep -q "^\./usr/local/mavergreen/llvm22/$f" || fail "no $f"
-done
 x="$(mktemp -d "${TMPDIR:-/tmp}/llvm22-test.XXXXXX")"; trap 'rm -rf "$x"' EXIT
 sh "$R" payload "$P" dev.mavergreen.llvm.llvm22 "$x" >/dev/null || fail "pkg_read.sh payload"
+p="$x/usr/local/mavergreen/llvm22"
+for f in LICENSE.TXT NOTICE licenses/recaulk/NOTICE.apple; do [ -s "$p/$f" ] || fail "no $f"; done
+for c in $(sed -n 's/^  \([a-z0-9]*\)  .*/\1/p' "$p/NOTICE"); do   # libcxx22 is a require here, its licences in its own pkg
+  [ "$c" = libcxx22 ] || [ -n "$(ls "$p/licenses/$c" 2>/dev/null)" ] || fail "NOTICE names $c, and licenses/$c is missing or empty"
+done
 CL="${CLANG22:-$(sh "$SHIPYARD_SCRIPTS/fetch_clang22.sh" "$CLANG22_PIN")}"
 find "$x/usr/local/mavergreen/llvm22" -type f -exec file {} + | grep 'Mach-O' | grep -v '(for architecture ' | cut -d: -f1 > "$x.machos"
 n=0; m=0; while IFS= read -r f; do

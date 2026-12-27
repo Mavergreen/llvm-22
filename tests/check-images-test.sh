@@ -22,7 +22,7 @@ if sh "$R/build/check-images.sh" "$T/sys" --archs x86_64 >"$T/out" 2>&1; then fa
 grep -q 'lib/libt.dylib (x86_64) names /usr/lib/libc++.1.dylib' "$T/out" || fail "no /usr/lib/libc++ finding"
 cp -R "$F/pass" "$T/other"; "$CL/bin/llvm-install-name-tool" -change @rpath/libc++.1.dylib @rpath/libother.dylib "$T/other/lib/libt.dylib"
 if sh "$R/build/check-images.sh" "$T/other" --archs x86_64 >"$T/out" 2>&1; then fail "a C++ image that does not load libc++ passed"; fi
-grep -q 'lib/libt.dylib (x86_64) uses the C++ library and does not load' "$T/out" || fail "no finding for a C++ image without libc++: $(cat "$T/out")"
+grep -q 'lib/libt.dylib (x86_64) takes C++ library symbols from something other than' "$T/out" || fail "no finding for a C++ image without libc++: $(cat "$T/out")"
 grep -qe '-Wl,-dead_strip_dylibs' "$R/build/configure-darwin.sh" || fail "configure-darwin.sh does not link with -dead_strip_dylibs"
 echo 'int f(void) { return 0; }' >"$T/c.c"
 dylib() { o="$1"; n="$2"; shift 2; "$CL/bin/clang" --no-default-config --target=x86_64-apple-macos10.9 --ld-path="$CL/bin/ld64.lld" -nostdlib -dynamiclib "$T/c.c" -install_name "@rpath/$n" -o "$o" "$@"; }
