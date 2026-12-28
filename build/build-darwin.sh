@@ -39,4 +39,5 @@ sh "$HERE/configure-darwin.sh" "$ARCH" "$SRC" "$BLD" "$CL" "$LX" $HT
 ninja -C "$BLD" -j "$jobs"
 rm -rf "$STAGE"
 DESTDIR="$STAGE" ninja -C "$BLD" install-distribution
+sh "$HERE/stage-licenses.sh" "$SRC" "$CL" "$STAGE$PREFIX"
 echo "$STAGE$PREFIX" >&3

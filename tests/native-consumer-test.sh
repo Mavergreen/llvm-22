@@ -4,7 +4,7 @@
 #          Against the universal llvm22, for one arch: a CXX-only project configures, gets that arch's
 #          LLVM_HOST_TRIPLE and LLVM_NATIVE_ARCH, and links lib/libLLVM.dylib (tests/fixtures/native/jit.cpp, which
 #          must initialise that arch's backend) and the static LLVMSupport. On a Mac of that arch it then runs
-#          both, and llc with no triple named, which must give x86_64 for 10.9 whatever the host. SKIP (77) with no
+#          both, checks parser lookup through libRemarks, and runs llc with no triple named, which must give x86_64 for 10.9 whatever the host. SKIP (77) with no
 #          arguments. Tools: CLANG22, shipyard-cmake, and ninja or make.
 set -eu
 [ $# -ne 0 ] || { echo 'SKIP: needs a built llvm22 (native-consumer-test.sh PREFIX LIBCXX_DIR ARCH)'; exit 77; }
@@ -33,9 +33,10 @@ shipyard-cmake -G "$gen" -S "$H/fixtures/native" -B "$T/b" -DCMAKE_BUILD_TYPE=Re
 grep -qF -- "-- $want LLVM_TARGET_TRIPLE=x86_64-apple-macos10.9" "$T/cfg.log" || { grep LLVM_HOST_TRIPLE "$T/cfg.log"; fail "wanted $want"; }
 shipyard-cmake --build "$T/b" >"$T/build.log" 2>&1 || { tail -30 "$T/build.log"; fail "did not build"; }
 arch_of() { "$CL/bin/llvm-lipo" -info "$1" | sed -n 's/.*: //p' | xargs; }
-for e in jit support; do [ "$(arch_of "$T/b/$e")" = "$ARCH" ] || fail "$e is not $ARCH"; done
+for e in jit support remarks; do [ "$(arch_of "$T/b/$e")" = "$ARCH" ] || fail "$e is not $ARCH"; done
 "$CL/bin/llvm-nm" -u "$T/b/jit" | grep -qw "_$init" || fail "jit does not call $init: the header answered for another arch"
 if [ "$(uname -s)/$(uname -m)" != "Darwin/$ARCH" ]; then echo "PASS: native-consumer ($ARCH: configured and linked; NOT RUN on this host)"; exit 0; fi
+"$T/b/remarks" "$P/lib/libRemarks.dylib" || fail "parser lookup through libRemarks failed"
 out="$("$T/b/jit")" || fail "jit exited $?"; [ "$out" = 42 ] || fail "jit printed '$out', not 42"
 out="$("$T/b/support")" || fail "support exited $?"; [ "$out" = 64 ] || fail "support printed '$out', not 64 (BLAKE3 of abc)"
 # Upstream gives this triple the running macOS's version (patches/0014): on 10.9 only the exact name shows it.

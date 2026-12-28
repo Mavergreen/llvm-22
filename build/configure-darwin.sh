@@ -16,6 +16,8 @@
 #            - --ld-path=ld64.lld bypasses clang22's portable-ld, which would give each image a hidden,
 #              private libc++ (the ENOENT bug); libcxx22's libc++.1.dylib is named by full path, never
 #              -lc++ (against the 10.9 SDK that resolves to /usr/lib/libc++.1.dylib);
+#            - -dead_strip_dylibs drops a dylib an image uses nothing from: the link line names libc++ for every
+#              image, and the C ones (llvm-c-test, libRemarks.dylib) must not load it;
 #            - CMAKE_INSTALL_RPATH is set, so upstream's llvm_setup_rpath adds no absolute
 #              LLVM_LIBRARY_DIR and every image carries exactly LLVM22_RPATHS;
 #            - LLVM_DEFAULT_TARGET_TRIPLE is 10.9 x86_64 in both slices, the family's default target
@@ -46,10 +48,10 @@ fi
 toolchain="$SHIPYARD_SCRIPTS/../MavericksToolchain.cmake"
 [ -f "$toolchain" ] || { echo "configure-darwin: no $toolchain" >&2; exit 1; }
 components="$(grep -v '^#' "$REPO_ROOT/packaging/distribution-components.txt" | grep . | paste -sd ';' -)"
-link="--ld-path=$CL/bin/ld64.lld $LX/lib/libc++.1.dylib"
+link="--ld-path=$CL/bin/ld64.lld -Wl,-dead_strip_dylibs $LX/lib/libc++.1.dylib"
 cxx=
 if [ "$ARCH" = arm64 ]; then
-  link="--no-default-config --target=$triple -fuse-ld=lld --ld-path=$CL/bin/ld64.lld -nostdlib++ $LX/lib/libc++.1.dylib"
+  link="--no-default-config --target=$triple -fuse-ld=lld --ld-path=$CL/bin/ld64.lld -Wl,-dead_strip_dylibs -nostdlib++ $LX/lib/libc++.1.dylib"
   cxx=" -nostdinc++ -isystem $CL/include/c++/v1"
 fi
 # The build path is the same literal on every host (versions.sh's WORK); the maps take it out of every
@@ -61,6 +63,7 @@ for d in "$SRC=/llvm22-src" "$BLD=/llvm22-build"; do
   case "$d" in /tmp/*) maps="$maps -ffile-prefix-map=/private$d" ;; esac
 done
 set -- \
+  "-DCMAKE_PROJECT_LLVM_INCLUDE=$HERE/remarks-darwin.cmake" \
   "-DCMAKE_TOOLCHAIN_FILE=$toolchain" "-DCMAKE_OSX_ARCHITECTURES=$ARCH" \
   -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$PREFIX" \
   "-DCMAKE_C_COMPILER=$CL/bin/clang" "-DCMAKE_CXX_COMPILER=$CL/bin/clang++" \

@@ -8,7 +8,7 @@ change to it reaches a release. The own upstream is LLVM; an own-upstream bump c
 |---|---|---|---|
 | LLVM source (own upstream) | `UPSTREAM_VERSION` | ✅ customManager → `github-tags` on `llvm/llvm-project`, capped `<23` | `-mavericks.1`; clang-22's own `llvm-22` bump waits for this release (lockstep) |
 | clang22 (the compiler; carries Recaulk through its `clang.cfg`) | `components/clang22/version` | ✅ `github-releases` on `Mavergreen/clang-22`, `-mavericks.N` versioning | test now, ship with the next LLVM release |
-| libcxx22 (`libc++.1.dylib`, linked by every image and required by the pkg) | `components/libcxx22/version` (its pkg verified by `fetch_product_pkg.sh` against that release's `SHA256SUMS`) | ✅ same manager as clang22 | test now, ship with the next LLVM release; the pkg's floor is this version |
+| libcxx22 (`libc++.1.dylib`, required by the pkg, linked directly only where used) | `components/libcxx22/version` (its pkg verified by `fetch_product_pkg.sh` against that release's `SHA256SUMS`) | ✅ same manager as clang22 | test now, ship with the next LLVM release; the pkg's floor is this version |
 | LLVM release-signing keys | `keys/llvm-release.asc` | ❌ **untrackable**: LLVM's release-key bundle (https://releases.llvm.org/release-keys.asc) has no version or datasource to compare; refreshed by hand, as clang-22's | not watched; a stale bundle fails `gpg --verify` loudly, never silently |
 | MacOSX10.9 SDK (x86_64), MacOSX11.3 SDK (arm64), Sparkle | `Mavergreen/shipyard@v1` | ✅ github-actions manager | content moves with `@v1` |
 
@@ -80,6 +80,22 @@ Linux archive at `/usr/local/mavergreen/libcxx22`, so a Linux runner keeps the d
 - The darwin payload is the pkg's file for file (`build/check-host-archive.sh`); the subtree holds no Mach-O,
   and nothing outside it is ELF.
 
+## Licences
+
+The pkg and both archives carry `LICENSE.TXT` (LLVM's), `NOTICE`, and `licenses/<work>/` for each work `NOTICE`
+names; `build/stage-licenses.sh` lays them down in each slice. The standalone archive has libcxx22's licences in
+`deps/libcxx22/`.
+
+- LLVM's third-party texts come out of the source being built. `packaging/licenses/llvm-sources.txt` lists every
+  file there with licence words, with a checksum of them, and says what ships for it; a bump that adds, drops or
+  changes one stops the build until somebody reads it.
+- clang22 links parts of Recaulk into the x86_64 slice, and ships none of its notices, nor does Recaulk ship its
+  MacPorts members' own. `packaging/licenses/recaulk/` holds them here, and a clang22 whose Recaulk has a MacPorts
+  member not in it stops the build; a MacPorts bump that only edits a notice does not. Exit: when clang22 ships those notices, copy them from it.
+- Sparkle's licence (`packaging/licenses/sparkle/`, from the 1.27.3 release shipyard pins) is in the pkg alone, which
+  has the updater. Exit: when shipyard's updater carries it.
+- libcxx22's own third-party code (Ryu, for one) is libcxx22's to list; `NOTICE` only names it.
+
 ## Declared state
 
 - upstream: UPSTREAM_VERSION
@@ -111,5 +127,3 @@ same upstream version, so its `llvm-22` manager's bump waits for llvm22's.
 - pin:build/linux/base-image: the ubuntu:22.04 digest the Linux tree is built in; Renovate moves it, and it ships with the next release instead of cutting one
 - unlinked:build/linux/base-image: Docker Hub publishes no notes for an ubuntu:22.04 digest; the pin itself names the image
 - standalone-install-name:*/libcxx22/lib/libc++abi.1.dylib: libcxx22 keeps libc++abi's absolute install name so a process loads one libc++abi (revisit: with clang-22's own deviation of the same name)
-- libcxx-boundary:usr/local/mavergreen/llvm22/lib/libRemarks.dylib: a one-function C shim with no hidden function start (its one start is the exported _LLVMRemarkVersion, so all its code is exported); libc++'s data alone could still be inside, so a stateless copy is possible; it loads libcxx22's libc++.1.dylib only because every image names it on the link line; exit: keep its local symbols, or link it to libcxx22 alone
-- libcxx-boundary:opt/mavergreen/llvm22/lib/libRemarks.dylib: the same dylib in the Linux host archive, where conformance reads it by its opt/ path; a one-function C shim with no hidden function start (its one start is the exported _LLVMRemarkVersion, so all its code is exported); libc++'s data alone could still be inside, so a stateless copy is possible; it loads libcxx22's libc++.1.dylib only because every image names it on the link line; exit: keep its local symbols, or link it to libcxx22 alone
