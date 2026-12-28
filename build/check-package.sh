@@ -3,7 +3,7 @@
 #   usage: build/check-package.sh PKG
 #          The llvm22 pkg installs at usr/local/mavergreen/llvm22, requires libcxx22 at
 #          components/libcxx22/version or newer, floors at 10.9.5, carries an x86_64 and an arm64 slice in every Mach-O file, no bundled
-#          deps/libcxx22, no ELF and no x86_64-unknown-linux-gnu/ (the host archive's alone), and its
+#          deps/libcxx22, LLVM's licence, NOTICE and a licenses/ directory for each work NOTICE names, no ELF and no x86_64-unknown-linux-gnu/ (the host archive's alone), and its
 #          mavergreen.plist names llvm22 and keeps bin/ out of the link farm.
 set -eu
 H="$(cd "$(dirname "$0")/.." && pwd)"; REPO_ROOT="$H"; . "$H/build/versions.sh" >/dev/null
@@ -22,6 +22,11 @@ printf '%s\n' "$pl" | grep -qxF "libcxx22>=$LIBCXX22_VERSION" || fail "the manif
 printf '%s\n' "$pl" | grep -qx 'bin/' || fail "the manifest does not keep bin/ out of the link farm (clang22 owns those names): $pl"
 x="$(mktemp -d "${TMPDIR:-/tmp}/llvm22-test.XXXXXX")"; trap 'rm -rf "$x"' EXIT
 sh "$R" payload "$P" dev.mavergreen.llvm.llvm22 "$x" >/dev/null || fail "pkg_read.sh payload"
+p="$x/usr/local/mavergreen/llvm22"
+for f in LICENSE.TXT NOTICE licenses/recaulk/NOTICE.apple; do [ -s "$p/$f" ] || fail "no $f"; done
+for c in $(sed -n 's/^  \([a-z0-9]*\)  .*/\1/p' "$p/NOTICE"); do   # libcxx22 is a require here, its licences in its own pkg
+  [ "$c" = libcxx22 ] || [ -n "$(ls "$p/licenses/$c" 2>/dev/null)" ] || fail "NOTICE names $c, and licenses/$c is missing or empty"
+done
 CL="${CLANG22:-$(sh "$SHIPYARD_SCRIPTS/fetch_clang22.sh" "$CLANG22_PIN")}"
 find "$x/usr/local/mavergreen/llvm22" -type f -exec file {} + | grep 'Mach-O' | grep -v '(for architecture ' | cut -d: -f1 > "$x.machos"
 n=0; m=0; while IFS= read -r f; do

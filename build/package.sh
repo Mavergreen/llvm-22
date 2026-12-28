@@ -2,7 +2,7 @@
 # platform: host-agnostic -- shipyard's seams run on Linux, 10.9 or modern macOS
 #   usage: build/package.sh STAGE_PREFIX LIBCXX22 UPDATER_APP VERSION OUTDIR
 #          Archive-first (SKILL "standalone archive"): the standalone archive llvm22-VERSION-macos-universal.tar.gz
-#          is the staged prefix with libcxx22's lib/ bundled at deps/libcxx22 (packaging/llvm22.standalone-bundled);
+#          is the staged prefix with libcxx22's lib/ bundled at deps/libcxx22, its licences beside it (packaging/llvm22.standalone-bundled);
 #          the pkg is derived from it by stage_pkg_from_archive.sh, which drops deps/libcxx22 and requires
 #          libcxx22 at components/libcxx22/version or newer instead. The images are the same bytes in both:
 #          their rpaths reach deps/libcxx22 in the archive and /usr/local/mavergreen/libcxx22 in the pkg.
@@ -19,6 +19,7 @@ w="$(mktemp -d "${TMPDIR:-/tmp}/llvm22-package.XXXXXX")"; trap 'rm -rf "$w"' EXI
 tree="$w/sa/usr/local/mavergreen/llvm22"; mkdir -p "$tree" "$OUT"
 cp -pR "$SP/." "$tree/"
 mkdir -p "$tree/deps/libcxx22"; cp -pR "$LX/lib" "$tree/deps/libcxx22/lib"
+mv "$tree/licenses/libcxx22/"* "$tree/deps/libcxx22/"; rmdir "$tree/licenses/libcxx22"
 A="$OUT/llvm22-$V-macos-universal.tar.gz"
 sh "$SHIPYARD_SCRIPTS/stage_standalone.sh" "$w/sa" llvm22 "$V" universal "$A" >&2
 req="libcxx22>=$LIBCXX22_VERSION"
@@ -28,6 +29,8 @@ sh "$SHIPYARD_SCRIPTS/stage_pkg_from_archive.sh" --repo "$REPO_ROOT" --requires 
 # --exclude bin/: clang22 owns the LLVM tool names in /usr/local/mavergreen/bin, so llvm22 links none of
 # its tools there. Revisit when clang-22 consumes llvm22 and drops its own LLVM tools: llvm22 then exports them.
 # --slim-host names the programs alone: consumers link lib/libLLVM.dylib and the archives, so those keep both slices.
+# The pkg alone has the updater, and so Sparkle; shipyard's updater carries no licence for it. Exit: when it does.
+mkdir -p "$ROOT$PREFIX/licenses/sparkle"; cp "$REPO_ROOT/packaging/licenses/sparkle/LICENSE" "$ROOT$PREFIX/licenses/sparkle/"
 sh "$SHIPYARD_SCRIPTS/stage_product.sh" --stage "$ROOT" --product llvm22 --name "LLVM 22 for Mavericks" --exclude bin/ --slim-host 'bin/*' \
   --version "$V" --line 22 --requires "$req" --scripts-out "$w/scripts" --updater-app "$APP" >&2
 sh "$SHIPYARD_SCRIPTS/build_component_pkg.sh" --root "$ROOT" --identifier dev.mavergreen.llvm.llvm22 \
