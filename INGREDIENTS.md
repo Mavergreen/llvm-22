@@ -95,10 +95,13 @@ same upstream version, so its `llvm-22` manager's bump waits for llvm22's.
 
 - trust: none: libraries and developer tools; no TLS
 
-## Conformance deviations
+## Bootstrap updates
 
-- release-input:components/clang22/*: clang-22 will consume llvm22, so publishing for compiler updates would feed the next clang-22 release back into LLVM. Test the pin on every update. Compiler fixes reach users at the next LLVM release. Use local_release for an urgent fix. Revisit if clang-22 stops following llvm22.
-- release-input:components/libcxx22/*: clang-22 also ships libcxx22, so following its runtime releases would reopen the same cycle. Each LLVM release requires the tested libcxx22 pin or newer and bundles that runtime in its standalone archive. Existing releases keep their original requirements. Use local_release when an ABI change or runtime fix needs a new LLVM package. Revisit if libcxx22 releases independently.
+- clang22 — clang-22 will consume llvm22, so publishing for compiler updates would feed the next clang-22 release back into LLVM. Test the pin on every update. Compiler fixes reach users at the next LLVM release. Use local_release for an urgent fix. Revisit if clang-22 stops following llvm22.
+- libcxx22 — clang-22 also ships libcxx22, so following its runtime releases would reopen the same cycle. Each LLVM release requires the tested libcxx22 pin or newer and bundles that runtime in its standalone archive. Existing releases keep their original requirements. Use local_release when an ABI change or runtime fix needs a new LLVM package. Revisit if libcxx22 releases independently.
+
+
+## Conformance deviations
 
 - macos-runner:release.yml:modern-smoke: installs the pkg and runs its arm64 slice, a JIT included, on Apple Silicon, which no Linux runner can; exit: none while the slice ships
 - arm64:usr/local/mavergreen/llvm22/bin/*: remill and baude lift natively on Apple Silicon, and remill's arm64 build runs these tools (llvm-link, llvm-config, llvm-tblgen); revisit if remill drops its arm64 slice or Rosetta lifting is ruled good enough

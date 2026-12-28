@@ -1,6 +1,6 @@
 #!/bin/sh
 # platform: host-agnostic
-# spec: INGREDIENTS.md "Declared state" and bootstrap release-input deviations
+# spec: INGREDIENTS.md "Declared state" and "Bootstrap updates"
 set -eu
 cd "$(dirname "$0")/.."
 . build/msc.sh
@@ -44,13 +44,17 @@ for product in clang22 libcxx22 both successive; do
   done
   record "$product"
   expect no "$product"
+  pr="$(GITHUB_EVENT_NAME=pull_request GITHUB_REF=refs/pull/1/merge sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product llvm22 --repo Mavergreen/llvm-22 --as-main)"
+  echo "$pr" | grep -qx 'as_main_publish=no' || { echo "FAIL $product PR: $pr" >&2; exit 1; }
 done
 (
   . build/versions.sh
   test "$LIBCXX22_VERSION" = "$next"
   test "$CLANG22_PIN" = "$PWD/components/clang22"
 )
+[ $? -eq 0 ] || exit 1
 (export GITHUB_EVENT_NAME=workflow_dispatch LOCAL_RELEASE=true GITHUB_TRIGGERING_ACTOR=maintainer; expect yes dispatch)
+[ $? -eq 0 ] || exit 1
 echo '# packaging change' >> build/versions.sh
 record packaging
 expect yes packaging
