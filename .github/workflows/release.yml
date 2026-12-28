@@ -34,6 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      bootstrap_changed: ${{ steps.bootstrap.outputs.changed }}
       tag: ${{ steps.tag.outputs.tag }}
       publish: ${{ steps.tag.outputs.publish }}
       mode: ${{ steps.tag.outputs.mode }}
@@ -43,6 +44,20 @@ jobs:
         with: { fetch-depth: 0, persist-credentials: false }
       - name: Install mavericks-shipyard
         uses: Mavergreen/shipyard/.github/actions/install@v1
+      - id: bootstrap
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          changed=no
+          # Compare the PR merge tree with its base or the push with its previous tip.
+          # If the old tip is unavailable, exercise the slice anyway.
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            if [ -z "$BASE" ] || ! git rev-parse --verify -q "$BASE^{commit}" >/dev/null ||
+               ! git diff --quiet "$BASE" HEAD -- components/clang22/ components/libcxx22/; then
+              changed=yes
+            fi
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
       - id: tag
         env:
           LOCAL_RELEASE: ${{ inputs.local_release }}
@@ -54,7 +69,7 @@ jobs:
           get() { sed -n "s/^$1=//p" "$RUNNER_TEMP/decision"; }
           t="$(get version)"; pub="$(get publish)"; mode="$(get mode)"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            # A green PR means merging it publishes: hold the PR to what main would decide.
+            # Check the release decision the merge would get on main.
             pub=no
             sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product llvm22 --repo "$GITHUB_REPOSITORY" --as-main > "$RUNNER_TEMP/as-main"
             cat "$RUNNER_TEMP/as-main"
@@ -333,11 +348,11 @@ jobs:
             sh tests/native-consumer-test.sh /usr/local/mavergreen/llvm22 /usr/local/mavergreen/libcxx22 x86_64
 
   # The arm64 slice on Apple Silicon, from this run's own pkg: the image gate's repros, and a consumer that JITs. It
-  # runs on a PR whose merge would publish too, so a green PR means a merge that publishes. clang22's arm64 build
+  # also runs on would-publish PRs and bootstrap pin updates, including test-only pushes. clang22's arm64 build
   # (fetch_clang22.sh) compiles the consumer.
   modern-smoke:
     needs: [version-check, build, collect]
-    if: needs.build.outputs.publish == 'yes' || needs.build.outputs.as_main_publish == 'yes'
+    if: needs.build.outputs.publish == 'yes' || needs.build.outputs.as_main_publish == 'yes' || needs.version-check.outputs.bootstrap_changed == 'yes'
     runs-on: macos-26
     timeout-minutes: 35
     steps:

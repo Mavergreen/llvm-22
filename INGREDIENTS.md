@@ -2,13 +2,13 @@
 
 Everything baked into the shipped llvm22 `.pkg` and standalone archive, where it is pinned, and how a
 change to it reaches a release. The own upstream is LLVM; an own-upstream bump cuts
-`<upstream>-mavericks.1`, an ingredient bump a `-mavericks.(N+1)` repackage of the same upstream.
+`<upstream>-mavericks.1`, a declared ingredient bump a `-mavericks.(N+1)` repackage of the same upstream.
 
 | Ingredient | Pinned in | Renovate | On a bump |
 |---|---|---|---|
 | LLVM source (own upstream) | `UPSTREAM_VERSION` | ✅ customManager → `github-tags` on `llvm/llvm-project`, capped `<23` | `-mavericks.1`; clang-22's own `llvm-22` bump waits for this release (lockstep) |
-| clang22 (the compiler; carries Recaulk through its `clang.cfg`) | `components/clang22/version` | ✅ `github-releases` on `Mavergreen/clang-22`, `-mavericks.N` versioning | declared state → `-mavericks.(N+1)` |
-| libcxx22 (`libc++.1.dylib`, required by the pkg, linked directly only where used) | `components/libcxx22/version` (its pkg verified by `fetch_product_pkg.sh` against that release's `SHA256SUMS`) | ✅ same manager as clang22 | declared state → `-mavericks.(N+1)`; the pkg's floor is this version |
+| clang22 (the compiler; carries Recaulk through its `clang.cfg`) | `components/clang22/version` | ✅ `github-releases` on `Mavergreen/clang-22`, `-mavericks.N` versioning | test now, ship with the next LLVM release |
+| libcxx22 (`libc++.1.dylib`, required by the pkg, linked directly only where used) | `components/libcxx22/version` (its pkg verified by `fetch_product_pkg.sh` against that release's `SHA256SUMS`) | ✅ same manager as clang22 | test now, ship with the next LLVM release; the pkg's floor is this version |
 | LLVM release-signing keys | `keys/llvm-release.asc` | ❌ **untrackable**: LLVM's release-key bundle (https://releases.llvm.org/release-keys.asc) has no version or datasource to compare; refreshed by hand, as clang-22's | not watched; a stale bundle fails `gpg --verify` loudly, never silently |
 | MacOSX10.9 SDK (x86_64), MacOSX11.3 SDK (arm64), Sparkle | `Mavergreen/shipyard@v1` | ✅ github-actions manager | content moves with `@v1` |
 
@@ -99,8 +99,6 @@ names; `build/stage-licenses.sh` lays them down in each slice. The standalone ar
 ## Declared state
 
 - upstream: UPSTREAM_VERSION
-- clang22: components/clang22/version
-- libcxx22: components/libcxx22/version
 
 ## Versioning
 
@@ -112,6 +110,12 @@ same upstream version, so its `llvm-22` manager's bump waits for llvm22's.
 ## Trust
 
 - trust: none: libraries and developer tools; no TLS
+
+## Bootstrap updates
+
+- clang22 — clang-22 will consume llvm22, so publishing for compiler updates would feed the next clang-22 release back into LLVM. Test the pin on every update. Compiler fixes reach users at the next LLVM release. Use local_release for an urgent fix. Revisit if clang-22 stops following llvm22.
+- libcxx22 — clang-22 also ships libcxx22, so following its runtime releases would reopen the same cycle. Each LLVM release requires the tested libcxx22 pin or newer and bundles that runtime in its standalone archive. Existing releases keep their original requirements. Use local_release when an ABI change or runtime fix needs a new LLVM package. Revisit if libcxx22 releases independently.
+
 
 ## Conformance deviations
 
