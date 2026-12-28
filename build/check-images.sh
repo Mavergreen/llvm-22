@@ -11,6 +11,7 @@
 #            - it names /usr/lib/libc++.1.dylib (a plain -lc++ against the 10.9 SDK resolves there);
 #            - it takes the C++ library's symbols from any dylib but @rpath/libc++.1.dylib (libcxx22's), or loads that and
 #              uses nothing from it (a C image: llvm-c-test, libRemarks.dylib);
+#            - libRemarks.dylib loses its libLLVM load (the parser lookup in tests/fixtures/native/remarks.cpp);
 #            - its LC_RPATHs are not exactly LLVM22_RPATHS, in order (build/versions.sh);
 #            - a dylib's install name does not start @rpath/, or a load is absolute outside /usr/lib and
 #              /System;
@@ -58,15 +59,21 @@ while IFS= read -r f; do
   printf '%s\n' "$f" >>"$imgs.$(printf '%s' "$want" | tr ' ' _)"
   for arch in $has; do
     at="$r ($arch)"
-    "$N" --arch="$arch" -m "$f" >"$imgs-syms" 2>/dev/null || true
+    "$N" --arch="$arch" -m "$f" >"$imgs-syms" || say "$at could not read symbols"
     if grep -v '(undefined)' "$imgs-syms" | grep -q "$GUARD"; then say "$at defines $GUARD (a private libc++)"; fi
     loads="$("$O" -arch "$arch" -L "$f" | tail -n +2 | sed 's/^[[:space:]]*//; s/ (compatibility.*//')"
     id="$("$O" -arch "$arch" -D "$f" | tail -n +2)"
     if [ -n "$id" ]; then loads="$(printf '%s\n' "$loads" | tail -n +2)"
       case "$id" in @rpath/*) : ;; *) say "$at has install name $id, not @rpath/" ;; esac; fi
-    printf '%s\n' "$loads" | grep -qx '/usr/lib/libc++.1.dylib' && say "$at names /usr/lib/libc++.1.dylib"
-    if printf '%s\n' "$loads" | grep -qx '@rpath/libc++.1.dylib'; then
+    wrong="$(printf '%s\n' "$loads" | awk -F/ '$NF ~ /^libc[+][+]([.][0-9]+)*[.]dylib$/ && $0 != "@rpath/libc++.1.dylib"')"
+    [ -z "$wrong" ] || say "$at names $wrong"
+    if [ "$r" = lib/libRemarks.dylib ]; then
+      printf '%s\n' "$loads" | grep -Fqx '@rpath/libLLVM.dylib' || say "$at does not load @rpath/libLLVM.dylib"
+    fi
+    if printf '%s\n' "$loads" | grep -Fqx '@rpath/libc++.1.dylib'; then
       grep -q '(from libc++)$' "$imgs-syms" || say "$at loads @rpath/libc++.1.dylib and uses nothing from it"
+    elif grep -q '(from libc++)$' "$imgs-syms"; then
+      say "$at imports from libc++ without loading @rpath/libc++.1.dylib"
     fi
     # libc++'s own namespace first (std::__1), so a name that only mentions it, as one of libLLVM's can, does not count
     grep '(undefined)' "$imgs-syms" | grep -E ' __Z(T[ISVT]|N[KVRO]*)?NSt3__1|__ZNK?St3__1' | grep -qv '(from libc++)$' && say "$at takes C++ library symbols from something other than @rpath/libc++.1.dylib"

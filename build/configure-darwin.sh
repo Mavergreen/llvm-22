@@ -63,6 +63,7 @@ for d in "$SRC=/llvm22-src" "$BLD=/llvm22-build"; do
   case "$d" in /tmp/*) maps="$maps -ffile-prefix-map=/private$d" ;; esac
 done
 set -- \
+  "-DCMAKE_PROJECT_LLVM_INCLUDE=$HERE/remarks-darwin.cmake" \
   "-DCMAKE_TOOLCHAIN_FILE=$toolchain" "-DCMAKE_OSX_ARCHITECTURES=$ARCH" \
   -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$PREFIX" \
   "-DCMAKE_C_COMPILER=$CL/bin/clang" "-DCMAKE_CXX_COMPILER=$CL/bin/clang++" \
